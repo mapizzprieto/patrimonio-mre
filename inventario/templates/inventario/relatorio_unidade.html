@@ -1,0 +1,33 @@
+{% extends "inventario/base.html" %}{% block titulo %}Inventário físico {{ rel.campanha.ano }} – {{ rel.unidade.sigla }}{% endblock %}
+{% block conteudo %}
+{% include "inventario/_trilha_anual.html" with rel=None extra=rel.unidade.sigla %}
+<h1>Inventário físico {{ rel.campanha.ano }} · {{ rel.unidade.sigla }} <span class="etq sit-{{ rel.situacao }}">{{ rel.get_situacao_display }}</span></h1>
+<div class="cartao"><dl class="dados">
+<dt>Unidade</dt><dd>{{ rel.unidade.sigla }} – {{ rel.unidade.nome }}</dd>
+<dt>Método</dt><dd>{{ rel.get_metodo_display }}</dd>
+<dt>Iniciado</dt><dd>{{ rel.iniciado_em|date:"d/m/Y H:i" }} por {{ rel.iniciado_por.get_full_name|default:rel.iniciado_por }}</dd>
+{% if rel.enviado_em %}<dt>Enviado</dt><dd>{{ rel.enviado_em|date:"d/m/Y H:i" }} por {{ rel.enviado_por.get_full_name|default:rel.enviado_por }}</dd>
+<dt>Chefe da unidade</dt><dd>{{ rel.chefe }}</dd><dt>Supervisor</dt><dd>{{ rel.supervisor }}</dd>{% endif %}
+{% if rel.devolucao %}<dt>Devolução</dt><dd>{{ rel.devolucao }}</dd>{% endif %}
+{% if rel.processado_em %}<dt>Processado</dt><dd>{{ rel.processado_em|date:"d/m/Y H:i" }} por {{ rel.processado_por.get_full_name|default:rel.processado_por }}</dd>{% endif %}
+<dt>Salas</dt><dd>{{ resumo.conferidas }} de {{ resumo.salas }} conferidas</dd>
+{% if resumo.por_hora %}<dt>Ritmo</dt><dd>{{ resumo.registros }} registros em {{ resumo.horas|floatformat:1 }} h ({{ resumo.por_hora }}/h)</dd>{% endif %}
+</dl>
+{% if nao_conferidas and rel.situacao != "andamento" %}<p class="aviso">Salas não conferidas: {% for l in nao_conferidas %}{{ l }}{% if not forloop.last %}; {% endif %}{% endfor %}</p>{% endif %}
+<div class="acoes">
+{% if pode_coletar %}<a class="btn" href="{% url 'coleta_unidade' rel.pk %}">Continuar a coleta</a>{% endif %}
+{% if cpat and rel.situacao == "enviado" %}<a class="btn" href="{% url 'processar_relatorio' rel.pk %}">Revisar e processar…</a>
+<details class="inline"><summary class="btn sec">Devolver à unidade</summary><form method="post" class="mini">{% csrf_token %}<input type="hidden" name="acao" value="devolver"><input name="motivo" required size="50" placeholder="motivo (a unidade verá esta mensagem)"><button class="btn perigo">Devolver</button></form></details>{% endif %}
+</div></div>
+
+<nav class="abas">{% for k, nome, n in abas %}<a href="?lista={{ k }}" {% if k == filtro %}class="ativa"{% endif %}>{{ nome }} ({{ n }})</a>{% endfor %}</nav>
+<div class="tabela"><table>
+<tr><th>Sala</th><th class="num">Nº</th><th>Bem / item</th><th>Registro</th><th>Quando</th>{% if rel.situacao == "processado" %}<th>Desfecho</th>{% endif %}</tr>
+{% for o in pagina %}<tr><td>{{ o.local }}</td><td class="num">{% if o.vinculo %}<a href="{% url 'ficha' o.vinculo.pk %}">{{ o.numero }}</a>{% else %}{{ o.numero|default:"—" }}{% endif %}</td>
+<td>{% if o.vinculo %}{{ o.vinculo.descricao|truncatechars:70 }}{% if o.tipo == "encontrado" and o.vinculo.local_id != o.local_id %} <span class="mudo">(registrado em {{ o.vinculo.local|default:"—" }})</span>{% endif %}{% else %}{{ o.descricao|default:"—"|truncatechars:70 }}{% endif %}</td>
+<td>{{ o.get_tipo_display }}{% if o.deduzida %} <span class="mudo">(não lido)</span>{% endif %}{% if o.confere is False %}, não confere{% endif %}{% if o.estado %}, estado {{ o.get_estado_display|lower }}{% endif %}{% if o.responsavel %}, resp. {{ o.responsavel }}{% endif %}{% if o.descricao and o.vinculo %} — {{ o.descricao }}{% endif %}</td>
+<td>{{ o.momento|date:"d/m H:i" }}</td>{% if rel.situacao == "processado" %}<td>{{ o.desfecho }}</td>{% endif %}</tr>
+{% empty %}<tr><td colspan="6" class="mudo">Nada nesta lista.</td></tr>{% endfor %}
+</table></div>
+{% if pagina.paginator.num_pages > 1 %}<p class="paginacao">{% if pagina.has_previous %}<a href="?lista={{ filtro }}&p={{ pagina.previous_page_number }}">‹ anterior</a>{% endif %} página {{ pagina.number }} de {{ pagina.paginator.num_pages }} {% if pagina.has_next %}<a href="?lista={{ filtro }}&p={{ pagina.next_page_number }}">próxima ›</a>{% endif %}</p>{% endif %}
+{% endblock %}

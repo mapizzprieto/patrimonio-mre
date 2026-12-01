@@ -1,0 +1,63 @@
+{% extends "inventario/base.html" %}{% load patrimonio %}{% block titulo %}{{ inv }}{% endblock %}
+{% block conteudo %}
+{% include "inventario/_trilha.html" %}
+<h1>{{ inv.nome }} <span class="mudo">({{ inv.moeda }})</span></h1>
+{% if pode_operar %}<div class="acoes">
+  <a class="btn" href="{% url 'incorporar' inv.pk %}">Incorporar bem</a>
+  <a class="btn" href="{% url 'incorporar_lote' inv.pk %}">Incorporar lote</a>
+  <a class="btn" href="{% url 'receber_transferencia' inv.pk %}">Receber transferência</a>
+  <a class="btn sec" href="{% url 'baixar_numeros' inv.pk %}">Baixar por números</a>
+  <a class="btn sec" href="{% url 'registrar_vago' inv.pk %}">Registrar número vago</a>
+  <a class="btn sec" href="{% url 'verificacoes' inv.pk %}">Verificações</a>
+  <a class="btn sec" href="{% url 'locais' inv.pk %}">Locais</a>
+  {% if inv.usa_unidades %}<a class="btn sec" href="{% url 'unidades' inv.pk %}">Unidades</a>
+  <a class="btn sec" href="{% url 'campanhas' inv.pk %}">Inventário físico anual</a>{% endif %}
+  <a class="btn sec" href="{% url 'problemas' inv.pk %}">Problemas</a>
+</div>{% else %}<p class="mudo">Consulta. Alterações neste inventário cabem ao posto ou à CPAT. · <a href="{% url 'verificacoes' inv.pk %}">Verificações</a> · <a href="{% url 'locais' inv.pk %}">Locais</a>{% if inv.usa_unidades %} · <a href="{% url 'unidades' inv.pk %}">Unidades</a> · <a href="{% url 'campanhas' inv.pk %}">Inventário físico anual</a>{% endif %} · <a href="{% url 'problemas' inv.pk %}">Problemas</a></p>{% endif %}
+<p class="mudo">Próximo número livre: <strong>{{ proximo }}</strong>{% if vagos %} · Números vagos: {% for n in vagos %}{{ n.numero }}{% if not forloop.last %}, {% endif %}{% endfor %}{% endif %}</p>
+
+{% if params.problema %}<p class="aviso">Mostrando os bens do problema <b>{{ params.problema }}</b>. <a href="{% url 'problemas' inv.pk %}#{{ params.problema }}">voltar aos problemas</a> · <a href="{% url 'inventario' inv.pk %}">limpar filtro</a></p>{% endif %}
+<form class="filtros" method="get">{% if params.problema %}<input type="hidden" name="problema" value="{{ params.problema }}">{% endif %}
+  <label>Busca<input type="search" name="q" value="{{ params.q|default:'' }}" placeholder="nº, descrição, local, expediente…"></label>
+  <label>Situação<select name="situacao">
+    <option value="ativo" {% if params.situacao == "ativo" %}selected{% endif %}>Ativos</option>
+    <option value="baixado" {% if params.situacao == "baixado" %}selected{% endif %}>Baixados</option>
+    <option value="nao_incorporado" {% if params.situacao == "nao_incorporado" %}selected{% endif %}>Não incorporados</option>
+    <option value="todos" {% if params.situacao == "todos" %}selected{% endif %}>Todos</option></select></label>
+  <label>Estado<select name="estado"><option value="">Todos</option>{% for val, txt in estados %}<option value="{{ val }}" {% if params.estado == val %}selected{% endif %}>{{ txt }}</option>{% endfor %}<option value="vazio" {% if params.estado == "vazio" %}selected{% endif %}>Não informado</option></select></label>
+  <label>Conta<select name="conta"><option value="">Todas</option>{% for c in contas %}<option value="{{ c.codigo }}" {% if params.conta == c.codigo %}selected{% endif %}>{{ c.codigo }} – {{ c.descricao|truncatechars:35 }}</option>{% endfor %}</select></label>
+  {% if unidades %}<label>Unidade<select name="unidade"><option value="">Todas</option><option value="nenhuma" {% if params.unidade == "nenhuma" %}selected{% endif %}>Sem unidade</option>{% for u in unidades %}<option value="{{ u.pk }}" {% if params.unidade == u.pk|stringformat:"s" %}selected{% endif %}>{{ u.sigla }}</option>{% endfor %}</select></label>
+  <label class="inline-check"><input type="checkbox" name="nao_localizado" value="1" {% if params.nao_localizado == "1" %}checked{% endif %}> só não localizados</label>{% endif %}
+  {% if params.local %}<input type="hidden" name="local" value="{{ params.local }}">{% endif %}
+  <button class="btn">Filtrar</button>
+</form>
+
+<form method="post" action="{% if pode_operar %}{% url 'baixar_selecionados' inv.pk %}{% endif %}">{% csrf_token %}
+<input type="hidden" name="filtros" value="{{ querystring }}">
+<div class="selecao">
+  <strong>{{ total }}</strong>&nbsp;bens encontrados.
+  {% if pode_operar %}<button class="btn perigo" type="submit" name="acao" value="sel">Baixar marcados</button>
+  {% if total %}<button class="btn sec" type="submit" name="todos_do_filtro" value="1" onclick="return confirm('Seguir para a baixa de todos os {{ total }} bens deste filtro? Você ainda vai informar data e expediente e confirmar.')">Baixar todos os {{ total }} deste filtro…</button>{% endif %}{% endif %}
+</div>
+<div class="tabela"><table>
+<tr><th>{% if pode_operar %}<input type="checkbox" title="marcar todos desta página" onclick="document.querySelectorAll('input[name=sel]').forEach(c=>c.checked=this.checked)">{% endif %}</th>
+<th class="num"><a href="?{{ querystring_sem_ordem }}&ordem={% if params.ordem == 'crescente' %}decrescente{% else %}crescente{% endif %}" title="inverter ordem">Nº {% if params.ordem == 'crescente' %}▲{% else %}▼{% endif %}</a></th><th>Descrição</th><th class="so-largo">Conta</th><th class="so-largo">Estado</th><th class="so-largo">Localização</th>{% if inv.usa_unidades %}<th class="so-largo">Unidade</th>{% endif %}<th class="num so-largo">Valor inicial</th><th>Incorporação</th><th>Situação</th></tr>
+{% for v in pagina %}<tr>
+<td>{% if pode_operar and not v.data_baixa %}<input type="checkbox" name="sel" value="{{ v.pk }}">{% endif %}</td>
+<td class="num">{{ v.numero.numero }}</td>
+<td><a href="{% url 'ficha' v.pk %}">{{ v.descricao|truncatechars:90 }}</a></td>
+<td class="so-largo">{{ v.bem.conta.codigo }}</td>
+<td class="so-largo">{{ v.get_estado_display|default:"—" }}</td>
+<td class="so-largo">{{ v.onde|default:"—"|truncatechars:30 }}</td>{% if inv.usa_unidades %}<td class="so-largo">{{ v.unidade|default:"—" }}{% if v.responsabilidade_individual %} <span class="mudo" title="responsabilidade individual">(ind.)</span>{% endif %}</td>{% endif %}
+<td class="num so-largo">{{ v.valor_inicial|moeda:"" }}</td>
+<td>{{ v.data_incorporacao|date:"d/m/Y" }}</td>
+<td>{% with s=v|situacao %}<span class="etq {{ s|slugify }}">{{ s }}</span>{% endwith %}{% if v.data_baixa %} <span class="mudo">{{ v.data_baixa|date:"d/m/Y" }}</span>{% endif %}{% if v.nao_localizado_desde %} <span class="etq nao-localizado" title="desde {{ v.nao_localizado_desde|date:'d/m/Y' }}">não localizado</span>{% endif %}</td>
+</tr>{% empty %}<tr><td colspan="10" class="mudo">Nenhum bem com estes filtros.</td></tr>{% endfor %}
+</table></div>
+</form>
+{% if pagina.paginator.num_pages > 1 %}<div class="paginas">
+{% if pagina.has_previous %}<a href="?{{ querystring }}&p={{ pagina.previous_page_number }}">‹ anterior</a>{% endif %}
+<span>página {{ pagina.number }} de {{ pagina.paginator.num_pages }}</span>
+{% if pagina.has_next %}<a href="?{{ querystring }}&p={{ pagina.next_page_number }}">próxima ›</a>{% endif %}
+</div>{% endif %}
+{% endblock %}

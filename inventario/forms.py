@@ -1,0 +1,228 @@
+import re
+
+from django import forms
+
+from .locais import escolhas
+from django.core.exceptions import ValidationError
+
+from .models import Conta, Inventario, Local, Numero, Vinculo
+
+FORMAS_NOVAS = [(v, l) for v, l in Vinculo.Forma.choices
+                if v in (Vinculo.Forma.COMPRA, Vinculo.Forma.DOACAO, Vinculo.Forma.OUTRA)]
+LIMITE_LOTE = 10000
+DATA = forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d")
+
+
+def faixas_para_numeros(texto):
+    """'1-10, 15; 20 22' -> {1..10, 15, 20, 22}"""
+    numeros = set()
+    for parte in re.split(r"[,;\s]+", texto.strip()):
+        if not parte:
+            continue
+        m = re.fullmatch(r"(\d+)\s*[-–]\s*(\d+)|(\d+)", parte)
+        if not m:
+            raise ValidationError(f"Trecho não reconhecido: '{parte}'")
+        if m.group(3):
+            numeros.add(int(m.group(3)))
+        else:
+            a, b = int(m.group(1)), int(m.group(2))
+            if b < a:
+                raise ValidationError(f"Faixa invertida: '{parte}'")
+            numeros.update(range(a, b + 1))
+        if len(numeros) > LIMITE_LOTE:
+            raise ValidationError(f"Mais de {LIMITE_LOTE} números.")
+    if not numeros:
+        raise ValidationError("Informe ao menos um número.")
+    return numeros
+
+
+class _Comuns(forms.Form):
+    def __init__(self, *args, inventario=None, **kw):
+        super().__init__(*args, **kw)
+        self.inventario = inventario
+        self.fields["local"].queryset = inventario.locais.all() if inventario else Local.objects.none()
+        if inventario:
+            self.fields["local"].choices = escolhas(inventario)
+
+    data = forms.DateField(label="Data de incorporação", widget=DATA)
+    expediente = forms.CharField(label="Expediente de incorporação", max_length=255)
+    valor_inicial = forms.DecimalField(label="Valor inicial", max_digits=18, decimal_places=4, required=False)
+    estado = forms.ChoiceField(choices=[("", "—")] + Vinculo.Estado.choices, required=False)
+    local = forms.ModelChoiceField(Local.objects.none(), required=False, label="Local",
+                                   help_text="Prédio · andar · sala. Locais novos podem ser criados na verificação física.")
+    responsavel = forms.CharField(label="Responsável", max_length=255, required=False)
+    observacoes = forms.CharField(label="Observações", widget=forms.Textarea(attrs={"rows": 2}), required=False)
+
+
+class IncorporarForm(_Comuns):
+    conta = forms.ModelChoiceField(Conta.objects.all())
+    forma = forms.ChoiceField(label="Forma de incorporação", choices=FORMAS_NOVAS)
+    descricao = forms.CharField(label="Descrição", widget=forms.Textarea(attrs={"rows": 3}))
+    data_incorporacao_original = forms.DateField(
+        label="Primeira incorporação no MRE (se anterior)", required=False, widget=DATA,
+        help_text="Só se o bem já esteve em outro inventário fora do sistema.")
+    numero_vago = forms.ModelChoiceField(
+        Numero.objects.none(), required=False, label="Usar número vago",
+        help_text="Vazio = próximo número livre. Se usar um número vago, lembre-se de mencioná-lo no expediente "
+        "de incorporação.")
+    field_order = ["conta", "forma", "descricao", "data", "expediente", "valor_inicial", "estado"]
+
+    def __init__(self, *args, inventario, **kw):
+        super().__init__(*args, inventario=inventario, **kw)
+        self.fields["numero_vago"].queryset = inventario.numeros.filter(bem__isnull=True)
+        self.fields["numero_vago"].label_from_instance = lambda n: f"nº {n.numero}"
+
+
+
+class LoteForm(_Comuns):
+    conta = forms.ModelChoiceField(Conta.objects.all())
+    forma = forms.ChoiceField(label="Forma de incorporação", choices=FORMAS_NOVAS)
+    descricao = forms.CharField(label="Descrição comum", widget=forms.Textarea(attrs={"rows": 2}), required=False,
+                                help_text="Usada para todos os bens quando se informa só a quantidade.")
+    quantidade = forms.IntegerField(min_value=1, max_value=LIMITE_LOTE, required=False,
+                                    help_text="Bens idênticos. Use isto OU a lista abaixo.")
+    descricoes = forms.CharField(
+        label="Uma descrição por linha", required=False, widget=forms.Textarea(attrs={"rows": 8}),
+        help_text="Cada linha vira um bem (ex.: com nº de série). Linhas vazias são ignoradas.")
+    field_order = ["conta", "forma", "data", "expediente", "valor_inicial", "estado", "quantidade",
+                   "descricao", "descricoes"]
+
+    def clean(self):
+        c = super().clean()
+        linhas = [l.strip() for l in (c.get("descricoes") or "").splitlines() if l.strip()]
+        qtd = c.get("quantidade")
+        if bool(qtd) == bool(linhas):
+            raise ValidationError("Informe a quantidade OU a lista de descrições.")
+        if qtd and not c.get("descricao"):
+            self.add_error("descricao", "Obrigatória quando se informa a quantidade.")
+        if len(linhas) > LIMITE_LOTE:
+            raise ValidationError(f"Mais de {LIMITE_LOTE} linhas.")
+        c["linhas"] = linhas
+        return c
+
+
+class TransferenciaForm(_Comuns):
+    inventario_origem = forms.ModelChoiceField(Inventario.objects.none(), label="Inventário de origem")
+    numero_origem = forms.IntegerField(label="Número na origem", min_value=1)
+    descricao = forms.CharField(label="Descrição", widget=forms.Textarea(attrs={"rows": 3}), required=False,
+                                help_text="Vazio = mantém a descrição da origem.")
+    field_order = ["inventario_origem", "numero_origem", "data", "expediente", "valor_inicial", "descricao",
+                   "estado"]
+
+    def __init__(self, *args, inventario, **kw):
+        super().__init__(*args, inventario=inventario, **kw)
+        self.destino = inventario
+        self.fields["inventario_origem"].queryset = Inventario.objects.exclude(pk=inventario.pk).select_related("posto")
+        self.fields["data"].label = "Data de chegada / incorporação"
+        self.fields["expediente"].help_text = "O mesmo expediente vale como baixa na origem."
+        self.fields["valor_inicial"].help_text = f"Em {inventario.moeda}, já convertido."
+        self.fields["estado"].help_text = "Vazio = mantém o estado da origem."
+        self.origem = None
+
+    def clean(self):
+        c = super().clean()
+        inv, num = c.get("inventario_origem"), c.get("numero_origem")
+        if inv and num:
+            v = (Vinculo.objects.select_related("numero__inventario", "bem__conta")
+                 .filter(numero__inventario=inv, numero__numero=num, data_baixa__isnull=True).first())
+            if v is None:
+                raise ValidationError(f"Não há bem ativo com nº {num} em {inv}.")
+            self.origem = v
+        return c
+
+
+class ReincorporarForm(forms.Form):
+    data = forms.DateField(label="Data de reincorporação", widget=DATA)
+    expediente = forms.CharField(label="Expediente", max_length=255)
+    observacoes = forms.CharField(label="Observações", widget=forms.Textarea(attrs={"rows": 2}), required=False)
+
+
+class BaixaForm(forms.Form):
+    data = forms.DateField(label="Data de baixa", widget=DATA)
+    expediente = forms.CharField(label="Expediente de baixa", max_length=255)
+    observacoes = forms.CharField(label="Acrescentar às observações", widget=forms.Textarea(attrs={"rows": 2}),
+                                  required=False)
+
+
+class BaixaNumerosForm(BaixaForm):
+    numeros = forms.CharField(label="Números", widget=forms.Textarea(attrs={"rows": 3}),
+                              help_text="Ex.: 1-250, 300, 305-310")
+    field_order = ["numeros", "data", "expediente", "observacoes"]
+
+    def __init__(self, *args, inventario, **kw):
+        super().__init__(*args, **kw)
+        self.inventario = inventario
+        self.vinculos = []
+
+    def clean_numeros(self):
+        nums = faixas_para_numeros(self.cleaned_data["numeros"])
+        ativos = {v.numero.numero: v for v in Vinculo.objects.select_related("numero").filter(
+            numero__inventario=self.inventario, numero__numero__in=nums, data_baixa__isnull=True)}
+        faltam = sorted(nums - set(ativos))
+        if faltam:
+            from .importacao.planilha import _faixas
+            raise ValidationError(f"Sem bem ativo com estes números: {', '.join(_faixas(faltam)[:50])}")
+        self.vinculos = [ativos[n] for n in sorted(ativos)]
+        return self.cleaned_data["numeros"]
+
+
+class VagoForm(forms.Form):
+    numero = forms.IntegerField(min_value=1, required=False, help_text="Vazio = próximo número livre.")
+    observacao = forms.CharField(label="Como o número ficou vago", widget=forms.Textarea(attrs={"rows": 2}))
+
+
+class VinculoEditForm(forms.ModelForm):
+    """Edição/correção de um vínculo. Campos estruturais (bem, número, forma, origem) nunca aparecem."""
+
+    conta = forms.ModelChoiceField(Conta.objects.all(), required=False,
+                                   help_text="Só a CPAT altera a conta do bem.")
+
+    class Meta:
+        model = Vinculo
+        fields = ["descricao", "estado", "valor_inicial", "local", "unidade", "responsabilidade_individual",
+                  "localizacao", "responsavel", "unidade_responsavel", "observacoes",
+                  "data_incorporacao", "expediente_incorporacao", "data_baixa", "expediente_baixa"]
+        widgets = {"descricao": forms.Textarea(attrs={"rows": 3}), "observacoes": forms.Textarea(attrs={"rows": 3}),
+                   "data_incorporacao": DATA, "data_baixa": DATA}
+
+    carga_acompanha = forms.BooleanField(
+        label="Ao mudar o local, passar a carga para a unidade da nova sala", required=False, initial=True,
+        help_text="Não vale para bens de responsabilidade individual. Desmarque para manter a unidade atual.")
+
+    def __init__(self, *args, pode_alterar_conta=False, **kw):
+        super().__init__(*args, **kw)
+        v = self.instance
+        inv = v.numero.inventario
+        self.fields["local"].queryset = inv.locais.all()
+        self.fields["local"].choices = escolhas(inv)
+        self._local_antes, self._unidade_antes = v.local_id, v.unidade_id
+        if inv.usa_unidades and pode_alterar_conta:  # carga patrimonial: só a CPAT
+            self.fields["unidade"].queryset = inv.unidades.filter(ativa=True).order_by("sigla")
+        else:
+            del self.fields["unidade"], self.fields["responsabilidade_individual"], self.fields["carga_acompanha"]
+        if not inv.usa_unidades:
+            del self.fields["unidade_responsavel"]
+        if pode_alterar_conta:
+            self.fields["conta"].initial = v.bem.conta_id
+            self.fields["conta"].required = True
+        else:
+            del self.fields["conta"]
+        if v.forma_incorporacao == Vinculo.Forma.TRANSFERENCIA:
+            del self.fields["data_incorporacao"], self.fields["expediente_incorporacao"]
+        if v.data_baixa is None or hasattr(v, "vinculo_seguinte"):
+            # baixa só pela operação; baixa ligada a transferência/reincorporação não se edita aqui
+            del self.fields["data_baixa"], self.fields["expediente_baixa"]
+
+    def save(self, commit=True):
+        from .unidades import carga_sugerida
+        v = self.instance
+        if ("carga_acompanha" in self.cleaned_data and self.cleaned_data["carga_acompanha"]
+                and v.local_id != self._local_antes and v.unidade_id == self._unidade_antes):
+            v.unidade_id = carga_sugerida(v, v.local)
+        if v.local_id != self._local_antes:
+            v.nao_localizado_desde, v.nao_localizado_relatorio = None, None
+        v = super().save(commit)
+        if "conta" in self.cleaned_data and self.cleaned_data["conta"] != v.bem.conta:
+            v.bem.conta = self.cleaned_data["conta"]
+            v.bem.save()
+        return v

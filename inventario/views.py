@@ -1,0 +1,546 @@
+"""Telas dos usuários (postos e CPAT). Toda operação passa por services.py."""
+from datetime import date
+from urllib.parse import urlencode
+
+from django.contrib import messages
+from django.contrib.auth.decorators import login_required
+from django.core.exceptions import PermissionDenied, ValidationError
+from django.core.paginator import Paginator
+from django.db.models import Count, Max, Q
+from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
+from django.views.decorators.http import require_POST
+
+from . import forms as f
+from . import services as s
+from .acesso import eh_cpat, exigir_operacao, pode_operar, postos_que_opera
+from .models import Conta, Inventario, Numero, Posto, Vinculo
+
+POR_PAGINA = 50
+
+
+# ---------------------------------------------------------------- utilitários
+
+def q_ativo(prefixo="", hoje=None):
+    hoje = hoje or date.today()
+    return Q(**{f"{prefixo}data_incorporacao__lte": hoje}) & (
+        Q(**{f"{prefixo}data_baixa__isnull": True}) | Q(**{f"{prefixo}data_baixa__gt": hoje}))
+
+
+def moeda(valor, cod):
+    if valor is None:
+        return "—"
+    return f"{cod} " + f"{valor:,.2f}".replace(",", "#").replace(".", ",").replace("#", ".")
+
+
+def _erros(form, exc):
+    for m in getattr(exc, "messages", [str(exc)]):
+        form.add_error(None, m)
+
+
+def _inventario(request, pk, operar=True):
+    inv = get_object_or_404(Inventario.objects.select_related("posto"), pk=pk)
+    if operar:
+        exigir_operacao(request.user, inv.posto)
+    return inv
+
+
+def _vinculo(request, pk, operar=True):
+    v = get_object_or_404(Vinculo.objects.select_related("numero__inventario__posto", "bem__conta"), pk=pk)
+    if operar:
+        exigir_operacao(request.user, v.numero.inventario.posto)
+    return v
+
+
+def _operacao(request, *, titulo, form, botao, voltar, contexto=None, resumo=None, confirmar=False, hidden=None,
+              resumo_titulo="Confira antes de confirmar"):
+    voltar_url = reverse("ficha", args=[voltar.pk]) if isinstance(voltar, Vinculo) else reverse("inventario", args=[voltar.pk])
+    return render(request, "inventario/operacao.html", {
+        "titulo": titulo, "form": form, "botao": botao, "voltar_url": voltar_url, "contexto": contexto,
+        "resumo": resumo, "resumo_titulo": resumo_titulo, "confirmar": confirmar, "hidden": hidden or []})
+
+
+def filtrar_vinculos(inv, params):
+    """Filtros da lista do inventário. Usado também para 'baixar todos os resultados do filtro'."""
+    qs = Vinculo.objects.filter(numero__inventario=inv).select_related("numero", "bem__conta", "local", "unidade")
+    situacao = params.get("situacao", "ativo")
+    hoje = date.today()
+    if situacao == "ativo":
+        qs = qs.filter(q_ativo(hoje=hoje))
+    elif situacao == "baixado":
+        qs = qs.filter(data_baixa__lte=hoje)
+    elif situacao == "nao_incorporado":
+        qs = qs.filter(data_incorporacao__gt=hoje)
+    termo = (params.get("q") or "").strip()
+    if termo:
+        busca = Q()
+        for palavra in termo.split():
+            busca &= (Q(descricao__icontains=palavra) | Q(localizacao__icontains=palavra)
+                      | Q(local__predio__icontains=palavra) | Q(local__sala__icontains=palavra)
+                      | Q(observacoes__icontains=palavra) | Q(responsavel__icontains=palavra)
+                      | Q(expediente_incorporacao__icontains=palavra) | Q(expediente_baixa__icontains=palavra))
+        if termo.isdigit():
+            busca |= Q(numero__numero=int(termo))
+        qs = qs.filter(busca)
+    if str(params.get("local", "")).isdigit():
+        qs = qs.filter(local_id=params["local"])
+    elif params.get("local") == "nenhum":
+        qs = qs.filter(local__isnull=True)
+    if str(params.get("unidade", "")).isdigit():
+        qs = qs.filter(unidade_id=params["unidade"])
+    elif params.get("unidade") == "nenhuma":
+        qs = qs.filter(unidade__isnull=True)
+    if params.get("nao_localizado") == "1":
+        qs = qs.filter(nao_localizado_desde__isnull=False)
+    if params.get("estado"):
+        qs = qs.filter(estado="" if params["estado"] == "vazio" else params["estado"])
+    if params.get("conta"):
+        qs = qs.filter(bem__conta__codigo=params["conta"])
+    if params.get("problema"):
+        from .problemas import consultas
+        alvo = consultas(inv).get(params["problema"])
+        if alvo is not None:
+            qs = qs.filter(pk__in=alvo.values("pk"))
+    if params.get("ordem") == "crescente":
+        return qs.order_by("numero__numero", "data_incorporacao")
+    return qs.order_by("-numero__numero", "-data_incorporacao")
+
+
+# ---------------------------------------------------------------- navegação
+
+
+
+def _resumo_inventarios(postos_qs):
+    hoje = date.today()
+    return (Inventario.objects.filter(posto__in=postos_qs).select_related("posto")
+            .annotate(ativos=Count("numeros__vinculos", filter=q_ativo("numeros__vinculos__", hoje)),
+                      vagos=Count("numeros", filter=Q(numeros__bem__isnull=True), distinct=True),
+                      ultimo=Max("numeros__numero"))
+            .order_by("posto__nome", "nome"))
+
+
+@login_required
+def posto(request, pk):
+    p = get_object_or_404(Posto, pk=pk)
+    base = Vinculo.objects.filter(numero__inventario__posto=p).select_related("numero__inventario")
+    return render(request, "inventario/posto.html", {
+        "posto": p,
+        "inventarios": _resumo_inventarios(Posto.objects.filter(pk=p.pk)),
+        "incorporacoes": base.order_by("-data_incorporacao", "-pk")[:10],
+        "baixas": base.filter(data_baixa__isnull=False).order_by("-data_baixa", "-pk")[:10],
+        "sem_chancelaria": p.falta_chancelaria,
+        "pode_operar": pode_operar(request.user, p),
+    })
+
+
+@login_required
+def inicio(request):
+    """Escolha de posto e inventário (todos os usuários) e busca de bens em todos os postos."""
+    termo = (request.GET.get("q") or "").strip()
+    resultados = None
+    if termo:
+        qs = Vinculo.objects.select_related("numero__inventario__posto", "bem__conta")
+        busca = Q()
+        for palavra in termo.split():
+            busca &= Q(descricao__icontains=palavra) | Q(numero__inventario__posto__nome__icontains=palavra)
+        resultados = qs.filter(busca).filter(q_ativo()).order_by("numero__inventario__posto__nome",
+                                                                   "numero__inventario__nome", "numero__numero")[:200]
+    meus = set(postos_que_opera(request.user).values_list("pk", flat=True)) if not eh_cpat(request.user) else set()
+    inventarios = list(_resumo_inventarios(Posto.objects.all()))
+    return render(request, "inventario/inicio.html", {
+        "meus_inventarios": [i for i in inventarios if i.posto_id in meus],
+        "inventarios": inventarios,
+        "postos_sem_chancelaria": [p for p in Posto.objects.all() if p.falta_chancelaria] if eh_cpat(request.user) else [],
+        "termo": termo, "resultados": resultados})
+
+
+@login_required
+def inventario(request, pk):
+    inv = _inventario(request, pk, operar=False)
+    qs = filtrar_vinculos(inv, request.GET)
+    pagina = Paginator(qs, POR_PAGINA).get_page(request.GET.get("p"))
+    params = {k: v for k, v in request.GET.items() if k != "p"}
+    params.setdefault("situacao", "ativo")
+    return render(request, "inventario/inventario.html", {
+        "inv": inv, "pagina": pagina, "total": pagina.paginator.count, "params": params,
+        "querystring": urlencode(params), "estados": Vinculo.Estado.choices,
+        "querystring_sem_ordem": urlencode({k: v for k, v in params.items() if k != "ordem"}),
+        "contas": Conta.objects.filter(bens__vinculos__numero__inventario=inv).distinct(),
+        "proximo": inv.proximo_numero(),
+        "vagos": inv.numeros.filter(bem__isnull=True).order_by("numero"),
+        "unidades": inv.unidades.order_by("sigla") if inv.usa_unidades else None,
+        "pode_operar": pode_operar(request.user, inv.posto),
+    })
+
+
+@login_required
+def ficha(request, pk):
+    v = _vinculo(request, pk, operar=False)
+    trajetoria = v.bem.vinculos.select_related("numero__inventario__posto").order_by("data_incorporacao", "pk")
+    alteracoes = []
+    registros = list(v.history.select_related("history_user").order_by("-history_date")[:20])
+    for novo, antigo in zip(registros, registros[1:] + [None]):
+        if antigo is None:
+            alteracoes.append((novo, ["registro criado"]))
+        else:
+            d = novo.diff_against(antigo)
+            alteracoes.append((novo, [f"{c.field}: «{c.old}» → «{c.new}»" for c in d.changes]))
+    return render(request, "inventario/ficha.html", {
+        "v": v, "inv": v.numero.inventario, "trajetoria": trajetoria, "alteracoes": alteracoes,
+        "situacao": v.situacao(), "valor": moeda(v.valor_inicial, v.numero.inventario.moeda),
+        "pode_operar": pode_operar(request.user, v.numero.inventario.posto),
+        "pode_baixar": v.data_baixa is None,
+        "pode_reincorporar": (v.data_baixa is not None and not hasattr(v, "vinculo_seguinte")
+                              and v.motivo_baixa != Vinculo.Motivo.TRANSFERENCIA
+                              and not v.bem.vinculos.filter(data_baixa__isnull=True).exists()),
+    })
+
+
+# ---------------------------------------------------------------- operações no inventário
+
+@login_required
+def incorporar(request, pk):
+    inv = _inventario(request, pk)
+    form = f.IncorporarForm(request.POST or None, inventario=inv)
+    if request.method == "POST" and form.is_valid():
+        c = form.cleaned_data
+        try:
+            v = s.incorporar(inventario=inv, conta=c["conta"], data=c["data"], expediente=c["expediente"],
+                             forma=c["forma"], descricao=c["descricao"], valor_inicial=c["valor_inicial"],
+                             estado=c["estado"], local=c["local"], responsavel=c["responsavel"],
+                             observacoes=c["observacoes"], data_incorporacao_original=c["data_incorporacao_original"],
+                             numero_vago=c["numero_vago"])
+        except ValidationError as e:
+            _erros(form, e)
+        else:
+            messages.success(request, f"Bem incorporado sob o nº {v.numero.numero}.")
+            return redirect("ficha", v.pk)
+    return _operacao(request, titulo="Incorporar bem", form=form, botao="Incorporar", voltar=inv, contexto=inv,
+                     resumo=[("Próximo número livre", inv.proximo_numero()), ("Moeda", inv.moeda)],
+                     resumo_titulo="Inventário")
+
+
+@login_required
+def incorporar_lote(request, pk):
+    inv = _inventario(request, pk)
+    form = f.LoteForm(request.POST or None, inventario=inv)
+    if request.method == "POST" and form.is_valid():
+        c = form.cleaned_data
+        qtd = c["quantidade"] or len(c["linhas"])
+        primeiro = inv.proximo_numero()
+        if not request.POST.get("confirmar"):
+            exemplo = c["linhas"][:3] if c["linhas"] else [c["descricao"]]
+            return _operacao(request, titulo="Incorporar lote", form=form, botao=f"Confirmar incorporação de {qtd} bens",
+                             voltar=inv, contexto=inv, confirmar=True, resumo=[
+                                 ("Quantidade", qtd), ("Números", f"{primeiro} a {primeiro + qtd - 1}"),
+                                 ("Conta", c["conta"]), ("Valor unitário", moeda(c["valor_inicial"], inv.moeda)),
+                                 ("Descrições (início)", " | ".join(exemplo))])
+        comuns = {k: c[k] for k in ("valor_inicial", "estado", "local", "responsavel", "observacoes")}
+        itens = ({"quantidade": c["quantidade"], "descricao": c["descricao"]} if c["quantidade"]
+                 else {"itens": [{"descricao": l} for l in c["linhas"]]})
+        try:
+            lote = s.incorporar_lote(inventario=inv, conta=c["conta"], data=c["data"], expediente=c["expediente"],
+                                     forma=c["forma"], **itens, **comuns)
+        except ValidationError as e:
+            _erros(form, e)
+        else:
+            messages.success(request, f"{len(lote)} bens incorporados: nº {lote[0].numero.numero} a "
+                                      f"{lote[-1].numero.numero}.")
+            return redirect(reverse("inventario", args=[inv.pk]) + "?" + urlencode({"q": c["expediente"]}))
+    return _operacao(request, titulo="Incorporar lote", form=form, botao="Revisar", voltar=inv, contexto=inv,
+                     resumo=[("Próximo número livre", inv.proximo_numero()), ("Moeda", inv.moeda)],
+                     resumo_titulo="Inventário")
+
+
+@login_required
+def receber_transferencia(request, pk):
+    inv = _inventario(request, pk)
+    form = f.TransferenciaForm(request.POST or None, inventario=inv)
+    if request.method == "POST" and form.is_valid():
+        c, o = form.cleaned_data, form.origem
+        oi = o.numero.inventario
+        resumo = [("Origem", f"{oi} – nº {o.numero.numero}"), ("Descrição", o.descricao), ("Conta", o.bem.conta),
+                  ("Valor inicial na origem", moeda(o.valor_inicial, oi.moeda)),
+                  ("Incorporado na origem em", f"{o.data_incorporacao:%d/%m/%Y}"),
+                  ("Primeira incorporação no MRE", f"{o.bem.primeira_incorporacao:%d/%m/%Y}"),
+                  ("Número que receberá aqui", inv.proximo_numero())]
+        if not request.POST.get("confirmar") or c["valor_inicial"] is None:
+            if request.POST.get("confirmar"):
+                form.add_error("valor_inicial", f"Informe o valor inicial em {inv.moeda}.")
+            return _operacao(request, titulo="Receber transferência", form=form, botao="Confirmar transferência",
+                             voltar=inv, contexto=inv, resumo=resumo, confirmar=True, resumo_titulo="Bem na origem")
+        try:
+            v = s.transferir(vinculo_origem=o, inventario_destino=inv, data=c["data"], expediente=c["expediente"],
+                             valor_inicial=c["valor_inicial"], descricao=c["descricao"] or None,
+                             estado=c["estado"] or None, local=c["local"],
+                             responsavel=c["responsavel"], observacoes=c["observacoes"])
+        except ValidationError as e:
+            _erros(form, e)
+        else:
+            messages.success(request, f"Transferência registrada: nº {v.numero.numero} aqui; baixa em {oi} "
+                                      f"nº {o.numero.numero}.")
+            return redirect("ficha", v.pk)
+    return _operacao(request, titulo="Receber transferência", form=form, botao="Buscar bem na origem", voltar=inv,
+                     contexto=inv)
+
+
+@login_required
+def baixar_numeros(request, pk):
+    inv = _inventario(request, pk)
+    form = f.BaixaNumerosForm(request.POST or None, inventario=inv)
+    if request.method == "POST" and form.is_valid():
+        c, lote = form.cleaned_data, form.vinculos
+        if not request.POST.get("confirmar"):
+            return _operacao(request, titulo="Baixar por números", form=form, botao=f"Confirmar baixa de {len(lote)} bens",
+                             voltar=inv, contexto=inv, confirmar=True, resumo=_resumo_baixa(lote))
+        try:
+            s.baixar_lote(vinculos=lote, data=c["data"], expediente=c["expediente"],
+                          observacoes=c["observacoes"] or None)
+        except ValidationError as e:
+            _erros(form, e)
+        else:
+            messages.success(request, f"{len(lote)} bens baixados.")
+            return redirect("inventario", inv.pk)
+    return _operacao(request, titulo="Baixar por números", form=form, botao="Revisar", voltar=inv, contexto=inv)
+
+
+def _resumo_baixa(lote):
+    amostra = [f"nº {v.numero.numero} – {v.descricao[:50]}" for v in lote[:5]]
+    return [("Quantidade", len(lote)), ("Primeiros", " | ".join(amostra) + (" …" if len(lote) > 5 else ""))]
+
+
+@login_required
+@require_POST
+def baixar_selecionados(request, pk):
+    """Recebe a seleção da lista (ids marcados ou 'todos os resultados do filtro'), pede data e expediente."""
+    inv = _inventario(request, pk)
+    if request.POST.get("todos_do_filtro"):
+        from django.http import QueryDict
+        filtros = QueryDict(request.POST.get("filtros", ""))
+        lote = list(filtrar_vinculos(inv, filtros).filter(data_baixa__isnull=True))
+        hidden = [("todos_do_filtro", "1"), ("filtros", request.POST.get("filtros", ""))]
+    else:
+        ids = request.POST.getlist("sel")
+        lote = list(Vinculo.objects.select_related("numero").filter(pk__in=ids, numero__inventario=inv)
+                    .order_by("numero__numero"))
+        hidden = [("sel", i) for i in ids]
+    if not lote:
+        messages.warning(request, "Nenhum bem ativo selecionado.")
+        return redirect("inventario", inv.pk)
+    form = f.BaixaForm(request.POST if request.POST.get("aplicar") else None)
+    if form.is_bound and form.is_valid():
+        c = form.cleaned_data
+        try:
+            s.baixar_lote(vinculos=lote, data=c["data"], expediente=c["expediente"],
+                          observacoes=c["observacoes"] or None)
+        except ValidationError as e:
+            _erros(form, e)
+        else:
+            messages.success(request, f"{len(lote)} bens baixados.")
+            return redirect("inventario", inv.pk)
+    return _operacao(request, titulo="Baixar bens selecionados", form=form, botao=f"Baixar {len(lote)} bens",
+                     voltar=inv, contexto=inv, resumo=_resumo_baixa(lote), hidden=hidden + [("aplicar", "1")])
+
+
+@login_required
+def registrar_vago(request, pk):
+    inv = _inventario(request, pk)
+    form = f.VagoForm(request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        try:
+            n = s.registrar_vago(inventario=inv, numero=form.cleaned_data["numero"],
+                                 observacao=form.cleaned_data["observacao"])
+        except ValidationError as e:
+            _erros(form, e)
+        else:
+            messages.success(request, f"Número {n.numero} registrado como vago.")
+            return redirect("inventario", inv.pk)
+    return _operacao(request, titulo="Registrar número vago", form=form, botao="Registrar", voltar=inv, contexto=inv,
+                     resumo=[("Próximo número livre", inv.proximo_numero())], resumo_titulo="Inventário")
+
+
+# ---------------------------------------------------------------- operações no bem
+
+@login_required
+def baixar(request, pk):
+    v = _vinculo(request, pk)
+    form = f.BaixaForm(request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        c = form.cleaned_data
+        try:
+            s.baixar(vinculo=v, data=c["data"], expediente=c["expediente"],
+                     observacoes=(f"{v.observacoes}\n{c['observacoes']}".strip() if c["observacoes"] else None))
+        except ValidationError as e:
+            _erros(form, e)
+        else:
+            messages.success(request, "Bem baixado.")
+            return redirect("ficha", v.pk)
+    return _operacao(request, titulo="Baixar bem", form=form, botao="Baixar", voltar=v, contexto=v.numero.inventario,
+                     resumo=[("Bem", f"nº {v.numero.numero} – {v.descricao}")], resumo_titulo="Bem")
+
+
+@login_required
+def reincorporar(request, pk):
+    v = _vinculo(request, pk)
+    form = f.ReincorporarForm(request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        try:
+            novo = s.reincorporar(vinculo_baixado=v, **form.cleaned_data)
+        except ValidationError as e:
+            _erros(form, e)
+        else:
+            messages.success(request, f"Bem reincorporado no nº {novo.numero.numero}.")
+            return redirect("ficha", novo.pk)
+    return _operacao(request, titulo="Reincorporar bem", form=form, botao="Reincorporar", voltar=v,
+                     contexto=v.numero.inventario,
+                     resumo=[("Bem", f"nº {v.numero.numero} – {v.descricao}"),
+                             ("Baixado em", f"{v.data_baixa:%d/%m/%Y}" if v.data_baixa else "—")],
+                     resumo_titulo="Vínculo baixado")
+
+
+@login_required
+def editar(request, pk):
+    v = _vinculo(request, pk)
+    form = f.VinculoEditForm(request.POST or None, instance=v, pode_alterar_conta=eh_cpat(request.user))
+    if request.method == "POST" and form.is_valid():
+        form.save()
+        messages.success(request, "Alterações salvas.")
+        return redirect("ficha", v.pk)
+    return _operacao(request, titulo="Editar bem", form=form, botao="Salvar", voltar=v, contexto=v.numero.inventario,
+                     resumo=[("Bem", f"nº {v.numero.numero}")], resumo_titulo="Bem")
+
+
+# ---------------------------------------------------------------- locais e de-para
+
+def _escolha(P, nome):
+    """Seletor com opção "outro…": o valor vem do campo de texto ao lado."""
+    v = P.get(nome, "")
+    return P.get(nome + "_novo", "") if v == "__novo__" else v
+
+
+@login_required
+def locais(request, pk):
+    from . import locais as lc
+    from .models import Local
+    inv = _inventario(request, pk, operar=False)
+    operar = pode_operar(request.user, inv.posto)
+    if request.method == "POST":
+        exigir_operacao(request.user, inv.posto)
+        acao, P = request.POST.get("acao"), request.POST
+        try:
+            if acao == "novo_local":
+                lc.criar_local(inv, P.get("predio"), P.get("andar"), P.get("sala"))
+                messages.success(request, "Local cadastrado.")
+            elif acao == "editar_local":
+                local = get_object_or_404(Local, pk=P.get("id"), inventario=inv)
+                local.predio, local.andar, local.sala = (P.get("predio") or "").strip(), (P.get("andar") or "").strip(), (P.get("sala") or "").strip()
+                if inv.usa_unidades and "unidade" in P:
+                    local.unidade = inv.unidades.filter(pk=P["unidade"]).first() if P["unidade"] else None
+                local.full_clean()
+                local.save()
+                messages.success(request, "Local atualizado.")
+            elif acao == "unidade_grupo" and inv.usa_unidades:
+                from . import unidades as un
+                unidade = get_object_or_404(inv.unidades, pk=P.get("unidade"))
+                andar = P.get("andar") if P.get("nivel") == "andar" else None
+                n = un.atribuir_salas(inv, unidade, predio=P.get("predio", ""), andar=andar)
+                messages.success(request, f"{n} salas atribuídas a {unidade.sigla}.")
+            elif acao == "renomear":
+                andar = P.get("andar") if P.get("nivel") == "andar" else None
+                n = lc.renomear(inv, predio=P.get("predio", ""), andar=andar, novo=P.get("novo", ""))
+                messages.success(request, f"{n} locais renomeados.")
+            elif acao == "excluir_local":
+                lc.excluir_local(get_object_or_404(Local, pk=P.get("id"), inventario=inv))
+                messages.success(request, "Local excluído.")
+            elif acao == "salvar_depara":
+                por_nome = {str(l): l for l in inv.locais.all()}
+                n = 0
+                for i in range(int(P.get("linhas", 0))):
+                    texto, escolha = P.get(f"texto_{i}"), P.get(f"escolha_{i}", "")
+                    if texto is None:
+                        continue
+                    if escolha == "novo":
+                        lc.salvar_mapeamento(inv, texto, local=lc.criar_local(
+                            inv, _escolha(P, f"predio_{i}"), _escolha(P, f"andar_{i}"), P.get(f"sala_{i}")))
+                    elif escolha == "ignorar":
+                        lc.salvar_mapeamento(inv, texto, ignorar=True)
+                    elif escolha == "existente":
+                        nome = (P.get(f"existente_{i}") or "").strip()
+                        alvo = por_nome.get(nome)
+                        if alvo is None:
+                            raise ValidationError(f"Local '{nome}' não encontrado (linha '{texto}').")
+                        lc.salvar_mapeamento(inv, texto, local=alvo)
+                    else:
+                        lc.salvar_mapeamento(inv, texto)
+                    n += 1
+                messages.success(request, "De-para salvo. Use “Aplicar de-para aos bens” para preencher o local dos bens.")
+            elif acao == "aplicar":
+                messages.success(request, f"{lc.aplicar_mapeamentos(inv)} bens receberam local a partir do de-para.")
+        except ValidationError as e:
+            messages.error(request, "; ".join(getattr(e, "messages", [str(e)])))
+        destino = reverse("locais", args=[inv.pk])
+        if acao in ("salvar_depara", "aplicar"):
+            destino += "?aba=depara" + ("&todos=1" if P.get("todos") else "")
+        elif P.get("abrir"):
+            destino += "#" + P["abrir"]
+        return redirect(destino)
+    aba = "depara" if request.GET.get("aba") == "depara" else "locais"
+    textos = lc.textos_legados(inv)
+    sem_depara = [t for t in textos if not t["mapa"]]
+    todos = request.GET.get("todos") == "1"
+    filtro_unidade = None
+    qs_locais = None
+    if inv.usa_unidades and request.GET.get("sem_unidade") == "1":
+        qs_locais, filtro_unidade = inv.locais.filter(unidade__isnull=True), "sem unidade responsável"
+    elif inv.usa_unidades and str(request.GET.get("unidade", "")).isdigit():
+        u = get_object_or_404(inv.unidades, pk=request.GET["unidade"])
+        qs_locais, filtro_unidade = inv.locais.filter(unidade=u), f"da unidade {u.sigla}"
+    arv = lc.arvore(inv, qs_locais)
+    return render(request, "inventario/locais.html", {
+        "inv": inv, "aba": aba, "arvore": arv, "n_locais": sum(p["salas"] for p in arv),
+        "so_sem_predio": len(arv) <= 1 and not (arv and arv[0]["predio"]),
+        "predios": sorted({p["predio"] for p in arv if p["predio"]}),
+        "andares": sorted({a["andar"] for p in arv for a in p["andares"] if a["andar"]}, key=lc.ordem_andar),
+        "textos": textos if todos else sem_depara, "todos": todos, "n_textos": len(textos), "n_sem_depara": len(sem_depara),
+        "locais": inv.locais.all(), "pode_operar": operar, "pendentes_aplicar": lc.pendentes_aplicar(inv),
+        "estrutura": lc.estrutura(inv), "filtro_unidade": filtro_unidade, "unidades": inv.unidades.filter(ativa=True).order_by("sigla") if inv.usa_unidades else None,
+    })
+
+
+def falha_csrf(request, reason=""):
+    """Página amigável para falha de verificação CSRF, com o motivo técnico para diagnóstico."""
+    return render(request, "inventario/falha_csrf.html", {"motivo": reason}, status=403)
+
+
+# ---------------------------------------------------------------- problemas do inventário
+
+@login_required
+def problemas(request, pk):
+    from . import problemas as pb
+    inv = _inventario(request, pk, operar=False)
+    operar = pode_operar(request.user, inv.posto)
+    if request.method == "POST" and request.POST.get("acao") == "registrar_vagos":
+        exigir_operacao(request.user, inv.posto)
+        try:
+            ini, fim = int(request.POST["inicio"]), int(request.POST["fim"])
+            obs = request.POST.get("observacao", "").strip() or "Registrado a partir da aba Problemas (buraco na numeração)."
+            from django.db import transaction
+            with transaction.atomic():
+                existentes = set(inv.numeros.filter(numero__range=(ini, fim)).values_list("numero", flat=True))
+                novos = [n for n in range(ini, fim + 1) if n not in existentes]
+                if len(novos) > 1000:
+                    raise ValidationError("Faixa grande demais (mais de 1.000 números) para registrar de uma vez.")
+                for n in novos:
+                    s.registrar_vago(inventario=inv, numero=n, observacao=obs)
+        except (ValueError, KeyError):
+            messages.error(request, "Faixa inválida.")
+        except ValidationError as e:
+            messages.error(request, "; ".join(getattr(e, "messages", [str(e)])))
+        else:
+            messages.success(request, f"{len(novos)} número(s) registrado(s) como vago(s).")
+        return redirect("problemas", inv.pk)
+    lista = pb.listar(inv)
+    for p in lista:
+        if p.vinculos is not None:
+            p.exemplos = list(p.vinculos.select_related("numero").order_by("-numero__numero")[:8])
+    return render(request, "inventario/problemas.html", {"inv": inv, "problemas": lista, "pode_operar": operar})

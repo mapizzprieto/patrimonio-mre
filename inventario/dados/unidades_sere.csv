@@ -1,0 +1,195 @@
+sigla,nome,secretaria,superior
+G,Gabinete do Ministro,G,
+APSD,Assessoria de Participação Social e Diversidade,G,G
+SPD,Assessoria Especial de Planejamento Diplomático,G,G
+AFEPA,Assessoria Especial de Assuntos Parlamentares e Federativos,G,G
+ARTG,Assessoria Especial para Transversalização de Gênero,G,G
+CISET,Secretaria de Controle Interno,G,G
+CGAUD,Coordenação-Geral de Auditoria,G,CISET
+COAUD,Coordenação de Auditoria,G,CGAUD
+GEAUD,Gerência de Auditoria e Fiscalização,G,CGAUD
+GEAC,Gerência de Auditoria de Acompanhamento da Gestão,G,CGAUD
+GEPR,Gerência de Avaliação de Despesas com Pessoal e de Gestão de Riscos,G,CGAUD
+GPM,Gerência de Planejamento e Monitoramento,G,CGAUD
+GTAD,Gerência de Apoio Técnico e Administrativo,G,CGAUD
+CONJUR,Consultoria Jurídica,G,G
+CGDI,Coordenação-Geral de Direito Internacional,G,CONJUR
+CGDA,Coordenação-Geral de Direito Administrativo,G,CONJUR
+CGAJ,Coordenação-Geral de Acompanhamento Judicial,G,CONJUR
+AIG,Assessoria Especial de Comunicação Social,G,G
+DIMP,Divisão de Assessoria de Imprensa,G,AIG
+DCIN,Divisão de Comunicação Institucional,G,AIG
+SG,Secretaria-Geral das Relações Exteriores,SG,G
+CGSAN,Coordenação-Geral de Segurança Alimentar e Nutricional,SG,SG
+CGCAND,Coordenação-Geral de Candidaturas,SG,SG
+ISEX,"Coordenação-Geral de Integridade, Inspeção e Transparência",SG,SG
+IRBr,Instituto Rio Branco,SG,SG
+CGENSINO,Coordenação-Geral de Ensino,SG,IRBr
+ABC,Agência Brasileira de Cooperação,SG,SG
+CGAA,"Coordenação-Geral de Cooperação Técnica - África, Ásia e Oceania",SG,ABC
+CGAE,"Coordenação-Geral de Cooperação Técnica - América Latina, Caribe e Europa",SG,ABC
+CGMULT,Coordenação-Geral de Cooperação Técnica Multilateral,SG,ABC
+CGTP,Coordenação-Geral de Cooperação Técnica com Países Desenvolvidos,SG,ABC
+CGCH,Coordenação-Geral de Cooperação Humanitária,SG,ABC
+CGAO,Coordenação-Geral de Administração e Orçamento,SG,ABC
+CGPCOM,Coordenação-Geral de Planejamento e Comunicação,SG,ABC
+CGAF,Coordenação-Geral de Agricultura Familiar,SG,ABC
+OUVSE,Ouvidoria do Serviço Exterior,SG,SG
+COR,Corregedoria do Serviço Exterior,SG,SG
+C,Cerimonial,SG,SG
+CGEV,Coordenação-Geral de Eventos e Visitas Internacionais,SG,C
+CGPI,Coordenação-Geral de Privilégios e Imunidades,SG,C
+CGPL,Coordenação-Geral de Protocolo,SG,C
+SALC,Secretaria de América Latina e Caribe,SALC,SG
+CGDL,Coordenação-Geral de Demarcação de Limites,SALC,SALC
+PCDL,Primeira Comissão Brasileira Demarcadora de Limites,SALC,SALC
+SCDL,Segunda Comissão Brasileira Demarcadora de Limites,SALC,SALC
+DEIR,Departamento de Integração Regional,SALC,SALC
+DELAC,Divisão de CELAC e UNASUL,SALC,DEIR
+DOEA,Divisão de OEA,SALC,DEIR
+DINF,Divisão de Integração de Infraestrutura,SALC,DEIR
+DMACC,"Departamento de México, América Central e Caribe",SALC,SALC
+DMAC,Divisão de México e América Central,SALC,DMACC
+DCAR,Divisão de Caribe,SALC,DMACC
+DAS,Departamento de América do Sul,SALC,SALC
+DASM,Divisão de América do Sul Meridional,SALC,DAS
+DASCE,Divisão de América do Sul Central,SALC,DAS
+DASET,Divisão de América do Sul Setentrional,SALC,DAS
+DMSUL,Departamento do Mercosul,SALC,SALC
+DMC,Divisão de Coordenação Econômica e Assuntos Comerciais do Mercosul,SALC,DMSUL
+DMS,"Divisão de Assuntos Políticos, Institucionais, Jurídicos e Sociais do Mercosul",SALC,DMSUL
+DNCR,Divisão de Negociações Comerciais Regionais,SALC,DMSUL
+SEAN,Secretaria de Europa e América do Norte,SEAN,SG
+DEU,Departamento de Europa,SEAN,SEAN
+DESET,Divisão de Europa Setentrional,SEAN,DEU
+DECEO,Divisão de Europa Central e Oriental,SEAN,DEU
+DEMUE,Divisão de Europa Meridional e União Europeia,SEAN,DEU
+DAN,Departamento de América do Norte,SEAN,SEAN
+DPAN,Divisão Política de América do Norte,SEAN,DAN
+DEAN,Divisão Econômica de América do Norte,SEAN,DAN
+SAOM,Secretaria de África e de Oriente Médio,SAOM,SG
+CGCPLP,Coordenação-Geral da Comunidade dos Países de Língua Portuguesa e Organismos Regionais Africanos,SAOM,SAOM
+DEAF,Departamento de África,SAOM,SAOM
+DIACO,Divisão de África Central e Ocidental,SAOM,DEAF
+DIAAL,Divisão de África Austral e Lusófona,SAOM,DEAF
+DIAOS,Divisão de África Oriental e Setentrional,SAOM,DEAF
+DOMA,Departamento de Oriente Médio,SAOM,SAOM
+DOP,Divisão de Oriente Próximo,SAOM,DOMA
+DPGO,Divisão de Países do Golfo,SAOM,DOMA
+SEASIA,Secretaria de Ásia e Pacífico,SEASIA,SG
+DRC,"Departamento de China, Rússia e Ásia Central",SEASIA,SEASIA
+DECM,Divisão Econômica de China e Mongólia,SEASIA,DRC
+DRAC,Divisão de Rússia e Ásia Central,SEASIA,DRC
+DPCM,Divisão Política de China e Mongólia,SEASIA,DRC
+DISA,"Departamento de Índia, Sul e Sudeste da Ásia",SEASIA,SEASIA
+DASEAN,Divisão de Sudeste Asiático Insular,SEASIA,
+DSA,Divisão de Sudeste Asiático Continental,SEASIA,DISA
+DIAM,Divisão de Índia e Ásia Meridional,SEASIA,DISA
+DEJP,"Departamento de Japão, Península Coreana e Pacífico",SEASIA,SEASIA
+DJC,Divisão de Japão e Península Coreana,SEASIA,DEJP
+DAP,Divisão de Austrália e Pacífico,SEASIA,DEJP
+SAEF,Secretaria de Assuntos Econômicos e Financeiros,SAEF,SG
+SIE,Setor de Inteligência Econômica,SAEF,SAEF
+DPC,Departamento de Política Comercial,SAEF,SAEF
+DCI,Divisão de Comércio Internacional,SAEF,DPC
+DACESS,Divisão de Acesso a Mercados,SAEF,DPC
+DDF,Divisão de Defesa Comercial e Salvaguardas,SAEF,DPC
+DCCOM,Divisão de Contenciosos Comerciais,SAEF,DPC
+DPAGRO,Divisão de Política Agrícola,SAEF,DPC
+DNS,Divisão de Negociação de Serviços,SAEF,DPC
+DFIN,Departamento de Política Econômica e Financeira,SAEF,SAEF
+DCFT,Divisão de Cooperação Financeira e Tributária,SAEF,DFIN
+DPF,Divisão de Política Econômica e Financeira,SAEF,DFIN
+DAEC,Divisão de Agrupamentos Econômicos,SAEF,SAEF
+DNGE,Departamento de Negociações e Governança Econômica,SAEF,SAEF
+DGE,Divisão de Governança Econômica,SAEF,DNGE
+DNAO,Divisão de Negociações Comerciais com países da Ásia e Oceania,SAEF,DNGE
+DNAE,"Divisão de Negociações Comerciais com países da América do Norte, Europa e África",SAEF,DNGE
+SAMP,Secretaria de Assuntos Multilaterais Políticos,SAMP,SG
+COCIT,Coordenação-Geral de Combate a Ilícitos Transnacionais,SAMP,SAMP
+DDEF,"Departamento de Assuntos Estratégicos, de Defesa e de Desarmamento",SAMP,SAMP
+DADF,Divisão de Assuntos de Defesa,SAMP,DDEF
+DDS,Divisão de Desarmamento e Tecnologias Sensíveis,SAMP,DDEF
+DMAE,"Divisão do Mar, da Antártida e do Espaço",SAMP,DDEF
+DCiber,Divisão de Defesa e Segurança Cibernética,SAMP,DDEF
+DOI,Departamento de Organismos Internacionais,SAMP,SAMP
+DNU,Divisão de Nações Unidas,SAMP,DOI
+DPAZ,Divisão de Paz e Segurança Internacionais,SAMP,DOI
+DHUM,Divisão de Assuntos Humanitários e Migrações,SAMP,DOI
+DHS,Departamento de Direitos Humanos e Temas Sociais,SAMP,SAMP
+DDH,Divisão de Direitos Humanos,SAMP,DHS
+DCDH,Divisão de Contenciosos em Direitos Humanos,SAMP,DHS
+DTS,Divisão de Temas Sociais,SAMP,DHS
+DSAUDE,Divisão de Saúde Global,SAMP,DHS
+SECIC,"Secretaria de Promoção Comercial, Ciência, Tecnologia, Inovação e Cultura",SECIC,SG
+DPRA,"Departamento de Promoção Comercial, Investimentos e Agricultura",SECIC,SECIC
+DPIS,Divisão de Promoção de Indústria e Serviços,SECIC,DPRA
+DINV,Divisão de Promoção de Investimentos,SECIC,DPRA
+DPG,Divisão de Programas de Promoção Comercial e Investimentos,SECIC,DPRA
+DIPRA,Divisão de Promoção da Agricultura,SECIC,DPRA
+DCT,"Departamento de Ciência, Tecnologia, Inovação e Propriedade Intelectual",SECIC,SECIC
+DCTEC,"Divisão de Ciência, Tecnologia e Inovação",SECIC,DCT
+DTD,Divisão de Temas Digitais,SECIC,DCT
+DIPI,Divisão de Propriedade Intelectual,SECIC,DCT
+IGR,Instituto Guimarães Rosa,SECIC,SECIC
+DLP,Divisão de Língua Portuguesa,SECIC,IGR
+DCE,Divisão de Cooperação Educacional,SECIC,IGR
+DCULT,Divisão de Ações de Promoção da Cultura Brasileira,SECIC,IGR
+DAMC,Divisão de Assuntos Multilaterais Culturais,SECIC,IGR
+SECC,Secretaria de Comunidades Brasileiras e Assuntos Consulares e Jurídicos,SECC,SG
+CGAC,Coordenação-Geral de Administração Consular,SECC,SECC
+DCON,Departamento de Comunidades Brasileiras e Assuntos Consulares,SECC,SECC
+DAC,Divisão de Comunidades Brasileiras e Assistência Consular,SECC,DCON
+DDAC,Divisão de Documentos e Atos Consulares,SECC,DCON
+CLC,Coordenação de Legislação Consular,SECC,DCON
+DIJ,Departamento de Imigração e Cooperação Jurídica,SECC,SECC
+DCJI,Divisão de Cooperação Jurídica Internacional,SECC,DIJ
+DAI,Divisão de Atos Internacionais,SECC,DIJ
+DIM,Divisão de Imigração,SECC,DIJ
+SECLIMA,"Secretaria de Clima, Energia e Meio Ambiente",SECLIMA,SG
+CGDES,Coordenação-Geral de Desenvolvimento Sustentável,SECLIMA,SECLIMA
+DEMA,Departamento de Meio Ambiente,SECLIMA,SECLIMA
+DBIO,Divisão de Biodiversidade,SECLIMA,DEMA
+DIPA,Divisão de Política Ambiental,SECLIMA,DEMA
+DEClima,Departamento de Clima,SECLIMA,SECLIMA
+DACL,Divisão de Ação Climática,SECLIMA,DEClima
+DNCL,Divisão de Negociação Climática,SECLIMA,DEClima
+DEN,Departamento de Energia,SECLIMA,SECLIMA
+DEM,Divisão de Energia e Mineração,SECLIMA,DEN
+DER,Divisão de Energias Renováveis,SECLIMA,DEN
+SGAD,Secretaria de Gestão Administrativa,SGAD,SG
+CGG,Coordenação-Geral de Gestão e Governança,SGAD,SGAD
+CGLC,Coordenação-Geral de Licitações e Contratos,SGAD,SGAD
+CPC,Coordenação de Planejamento de Contratações,SGAD,CGLC
+CSF,Coordenação de Seleção de Fornecedores,SGAD,CGLC
+CGCON,Coordenação de Gestão de Contratos,SGAD,CGLC
+COF,"Coordenação-Geral de Orçamento, Finanças e Contabilidade",SGAD,SGAD
+CONTCOF,Coordenação Contábil,SGAD,COF
+CGPH,Coordenação-Geral de Patrimônio Histórico,SGAD,SGAD
+DA,Departamento de Administração,SGAD,SGAD
+CESC,Coordenação de Administração de Escritórios Regionais e Adidâncias Civis,SGAD,DA
+CPAT,"Coordenação de Patrimônio, Arquitetura e Engenharia",SGAD,DA
+CGEIMF,Coordenação de Gestão de Imóveis Funcionais,SGAD,
+DAEX,Divisão de Acompanhamento dos Postos no Exterior,SGAD,DA
+DAUX,Divisão de Administração de Auxiliares Locais,SGAD,DA
+SJP,Setor Jurídico e Previdenciário,SGAD,
+DLI,Divisão de Logística e Infraestrutura,SGAD,DA
+DTIC,Departamento de Tecnologia e Gestão da Informação,SGAD,SGAD
+CPLAN,Coordenação de Planejamento Administrativo,SGAD,DTIC
+CTIC,Coordenação de Gestão e Apoio à Governança de TIC,SGAD,DTIC
+DISI,Divisão de Infraestrutura e Segurança da Informação,SGAD,DTIC
+SEINF,Setor de Infraestrutura,SGAD,DISI
+SSI,Setor de Segurança da Informação,SGAD,DISI
+CAT,Central de Atendimento,SGAD,DISI
+DINFOR,Divisão de Tecnologia da Informação,SGAD,DTIC
+SEDES,Setor de Desenvolvimento,SGAD,DINFOR
+SAD,Setor de Análise de Dados,SGAD,DINFOR
+DCA,Divisão de Comunicação e Arquivo,SGAD,DTIC
+DSE,Departamento do Serviço Exterior,SGAD,SGAD
+SECONT,Setor de Contabilidade,SGAD,DSE
+SEGEST,Setor de Gestão,SGAD,DSE
+CLP,Coordenação de Legislação do Pessoal,SGAD,DSE
+DP,Divisão do Pessoal,SGAD,DSE
+DPAG,Divisão de Pagamentos,SGAD,DSE
+DTA,Divisão de Treinamento e Aperfeiçoamento,SGAD,DSE
+DSS,Divisão de Saúde e Segurança do Servidor,SGAD,DSE

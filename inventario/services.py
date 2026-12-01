@@ -1,0 +1,220 @@
+"""Operações de movimentação. Toda mudança que envolve mais de um registro passa por aqui,
+dentro de uma transação, para que as regras valham juntas ou nenhuma seja gravada."""
+from django.core.exceptions import ValidationError
+from django.db import transaction
+
+from .models import Bem, Numero, Vinculo
+
+Forma = Vinculo.Forma
+Motivo = Vinculo.Motivo
+
+
+def _carga_pela_sala(v):
+    """Em inventários com unidades, o bem que entra numa sala fica, por padrão, com a carga da unidade da sala."""
+    if isinstance(v, Vinculo) and v.unidade_id is None and v.local_id and v.local.unidade_id:
+        v.unidade_id = v.local.unidade_id
+    return v
+
+
+def _salvar(obj):
+    _carga_pela_sala(obj)
+    obj.full_clean()
+    obj.save()
+    return obj
+
+
+def _exigir_expediente(expediente):
+    if not (expediente or "").strip():
+        raise ValidationError("Toda incorporação e toda baixa exigem expediente.")
+
+
+def _atribuir_numero(inventario, bem, numero_vago=None):
+    """Próximo número livre do inventário ou, se indicado, um número vago (o uso do vago deve constar do
+    expediente de incorporação)."""
+    if numero_vago is None:
+        return _salvar(Numero(inventario=inventario, numero=inventario.proximo_numero(), bem=bem))
+    num = Numero.objects.select_for_update().get(pk=numero_vago.pk)
+    if num.inventario_id != inventario.pk:
+        raise ValidationError("O número vago é de outro inventário.")
+    if not num.vago:
+        raise ValidationError(f"O número {num.numero} não está vago.")
+    num.bem = bem
+    return _salvar(num)
+
+
+@transaction.atomic
+def incorporar(*, inventario, conta, data, expediente, forma, descricao, valor_inicial=None, estado="",
+               localizacao="", responsavel="", observacoes="", data_incorporacao_original=None,
+               numero_vago=None, local=None):
+    """Incorpora um bem novo (compra, doação, outra). Cria o bem, o número e o vínculo."""
+    _exigir_expediente(expediente)
+    if forma in (Forma.TRANSFERENCIA, Forma.REINCORPORACAO):
+        raise ValidationError("Use transferir() ou reincorporar().")
+    bem = _salvar(Bem(conta=conta, data_incorporacao_original=data_incorporacao_original))
+    numero = _atribuir_numero(inventario, bem, numero_vago)
+    return _salvar(Vinculo(
+        bem=bem, numero=numero, forma_incorporacao=forma, data_incorporacao=data,
+        expediente_incorporacao=expediente, valor_inicial=valor_inicial, descricao=descricao, estado=estado,
+        localizacao=localizacao, responsavel=responsavel, observacoes=observacoes, local=local,
+    ))
+
+
+CAMPOS_ITEM = {"descricao", "valor_inicial", "estado", "localizacao", "responsavel", "observacoes",
+               "data_incorporacao_original", "local"}
+
+
+@transaction.atomic
+def incorporar_lote(*, inventario, conta, data, expediente, forma, itens=None, quantidade=None, **comuns):
+    """Incorporação em lote (ex.: compra de 1.000 computadores) numa única transação.
+
+    Os bens recebem números consecutivos a partir do próximo livre do inventário.
+    `comuns`: valores iguais para todos (descricao, valor_inicial, estado, localizacao, ...).
+    `itens`: lista de dicionários com o que varia por bem (ex.: descrição com nº de série); cada item
+    sobrepõe os comuns. Alternativamente, `quantidade` bens idênticos.
+    Devolve a lista de vínculos criados, na ordem dos números.
+    """
+    from simple_history.utils import bulk_create_with_history
+
+    if forma in (Forma.TRANSFERENCIA, Forma.REINCORPORACAO):
+        raise ValidationError("Lote de transferência/reincorporação não é suportado por esta função.")
+    _exigir_expediente(expediente)
+    if (itens is None) == (quantidade is None):
+        raise ValidationError("Informe `itens` ou `quantidade`, não ambos.")
+    itens = [{}] * quantidade if itens is None else list(itens)
+    if not itens:
+        raise ValidationError("Lote vazio.")
+    desconhecidos = (set().union(*itens) | set(comuns)) - CAMPOS_ITEM
+    if desconhecidos:
+        raise ValidationError(f"Campos não reconhecidos: {sorted(desconhecidos)}")
+
+    dados = [{**comuns, **item} for item in itens]
+    if any(d.get("local") and d["local"].inventario_id != inventario.pk for d in dados):
+        raise ValidationError("Local de outro inventário.")
+    # valida tudo antes de gravar qualquer coisa
+    erros = []
+    for i, d in enumerate(dados, 1):
+        v = Vinculo(forma_incorporacao=forma, data_incorporacao=data, expediente_incorporacao=expediente,
+                    **{k: d.get(k, "") for k in ("descricao", "estado", "responsavel", "observacoes")},
+                    valor_inicial=d.get("valor_inicial"))
+        try:
+            v.clean_fields(exclude=["bem", "numero"])
+        except ValidationError as e:
+            erros.append(f"item {i}: {e.message_dict}")
+    if erros:
+        raise ValidationError(erros[:20] + ([f"... e mais {len(erros) - 20}"] if len(erros) > 20 else []))
+
+    bens = bulk_create_with_history(
+        [Bem(conta=conta, data_incorporacao_original=d.get("data_incorporacao_original")) for d in dados], Bem
+    )
+    primeiro = inventario.proximo_numero()
+    numeros = bulk_create_with_history(
+        [Numero(inventario=inventario, numero=primeiro + i, bem=b) for i, b in enumerate(bens)], Numero
+    )
+    return bulk_create_with_history([
+        Vinculo(bem=b, numero=n, forma_incorporacao=forma, data_incorporacao=data,
+                expediente_incorporacao=expediente, valor_inicial=d.get("valor_inicial"),
+                descricao=d.get("descricao", ""), estado=d.get("estado", ""), localizacao=d.get("localizacao", ""),
+                responsavel=d.get("responsavel", ""), observacoes=d.get("observacoes", ""), local=d.get("local"),
+                unidade_id=d["local"].unidade_id if d.get("local") else None)
+        for b, n, d in zip(bens, numeros, dados)
+    ], Vinculo)
+
+
+@transaction.atomic
+def transferir(*, vinculo_origem, inventario_destino, data, expediente, valor_inicial, descricao=None,
+               estado=None, localizacao="", responsavel="", observacoes="", numero_vago=None, local=None):
+    """Incorporação por transferência no destino. Fecha o vínculo de origem com a mesma data e o mesmo
+    expediente. O bem permanece ativo na origem até esta operação (trânsito é responsabilidade da origem)."""
+    _exigir_expediente(expediente)
+    origem = Vinculo.objects.select_for_update().get(pk=vinculo_origem.pk)
+    if origem.data_baixa:
+        raise ValidationError("O bem não está ativo no inventário de origem.")
+    if origem.numero.inventario_id == inventario_destino.pk:
+        raise ValidationError("Origem e destino são o mesmo inventário.")
+    origem.data_baixa = data
+    origem.expediente_baixa = expediente
+    origem.motivo_baixa = Motivo.TRANSFERENCIA
+    _salvar(origem)
+    numero = _atribuir_numero(inventario_destino, origem.bem, numero_vago)
+    return _salvar(Vinculo(
+        bem=origem.bem, numero=numero, forma_incorporacao=Forma.TRANSFERENCIA, data_incorporacao=data,
+        expediente_incorporacao=expediente, vinculo_origem=origem, valor_inicial=valor_inicial,
+        descricao=origem.descricao if descricao is None else descricao,
+        estado=origem.estado if estado is None else estado,
+        localizacao=localizacao, responsavel=responsavel, observacoes=observacoes, local=local,
+    ))
+
+
+@transaction.atomic
+def reincorporar(*, vinculo_baixado, data, expediente, observacoes=""):
+    """Bem baixado que segue em uso: novo vínculo no mesmo número, mesmo bem."""
+    _exigir_expediente(expediente)
+    origem = Vinculo.objects.select_for_update().get(pk=vinculo_baixado.pk)
+    if not origem.data_baixa:
+        raise ValidationError("O vínculo não está baixado.")
+    if origem.bem.vinculos.filter(data_baixa__isnull=True).exists():
+        raise ValidationError("O bem já tem vínculo ativo.")
+    if Vinculo.objects.filter(vinculo_origem=origem).exists():
+        raise ValidationError("Este vínculo já tem continuação (transferência ou reincorporação).")
+    if origem.motivo_baixa == Motivo.TRANSFERENCIA:
+        raise ValidationError("Bem baixado por transferência não é reincorporado na origem.")
+    return _salvar(Vinculo(
+        bem=origem.bem, numero=origem.numero, forma_incorporacao=Forma.REINCORPORACAO, data_incorporacao=data,
+        expediente_incorporacao=expediente, vinculo_origem=origem, valor_inicial=origem.valor_inicial,
+        descricao=origem.descricao, estado=origem.estado, localizacao=origem.localizacao, local=origem.local,
+        responsavel=origem.responsavel, observacoes=observacoes,
+    ))
+
+
+@transaction.atomic
+def baixar(*, vinculo, data, expediente, motivo=Motivo.NAO_CLASSIFICADO, observacoes=None):
+    _exigir_expediente(expediente)
+    if motivo == Motivo.TRANSFERENCIA:
+        raise ValidationError("Baixa por transferência é feita pela incorporação no destino (transferir()).")
+    v = Vinculo.objects.select_for_update().get(pk=vinculo.pk)
+    if v.data_baixa:
+        raise ValidationError("O vínculo já está baixado.")
+    v.data_baixa, v.expediente_baixa, v.motivo_baixa = data, expediente, motivo
+    if observacoes is not None:
+        v.observacoes = observacoes
+    return _salvar(v)
+
+
+@transaction.atomic
+def baixar_lote(*, vinculos, data, expediente, motivo=Motivo.NAO_CLASSIFICADO, observacoes=None):
+    """Baixa em lote (ex.: 1.000 computadores antigos doados) numa única transação.
+
+    `vinculos`: queryset ou lista de vínculos. Ou todos são baixados, ou nenhum: se algum não estiver
+    ativo ou tiver incorporação posterior à data da baixa, nada é gravado e os problemas são listados.
+    `observacoes`, se informado, é acrescentado às observações existentes de cada vínculo.
+    """
+    from simple_history.utils import bulk_update_with_history
+
+    _exigir_expediente(expediente)
+    if motivo == Motivo.TRANSFERENCIA:
+        raise ValidationError("Baixa por transferência é feita pela incorporação no destino.")
+    if motivo not in Motivo.values:
+        raise ValidationError(f"Motivo inválido: {motivo}")
+    ids = [v.pk for v in vinculos]
+    if not ids:
+        raise ValidationError("Lote vazio.")
+    lote = list(Vinculo.objects.select_for_update().select_related("numero").filter(pk__in=ids))
+    if len(lote) != len(set(ids)):
+        raise ValidationError("Algum vínculo do lote não existe.")
+    erros = [f"nº {v.numero.numero}: já baixado em {v.data_baixa:%d/%m/%Y}" for v in lote if v.data_baixa]
+    erros += [f"nº {v.numero.numero}: incorporado em {v.data_incorporacao:%d/%m/%Y}, depois da baixa"
+              for v in lote if v.data_incorporacao > data]
+    if erros:
+        raise ValidationError(erros[:20] + ([f"... e mais {len(erros) - 20}"] if len(erros) > 20 else []))
+    for v in lote:
+        v.data_baixa, v.expediente_baixa, v.motivo_baixa = data, expediente, motivo
+        if observacoes:
+            v.observacoes = f"{v.observacoes}\n{observacoes}".strip()
+    bulk_update_with_history(lote, Vinculo, ["data_baixa", "expediente_baixa", "motivo_baixa", "observacoes"])
+    return lote
+
+
+@transaction.atomic
+def registrar_vago(*, inventario, observacao, numero=None):
+    """Registra número vago. Sem número indicado, usa o próximo livre."""
+    return _salvar(Numero(inventario=inventario, numero=numero or inventario.proximo_numero(), observacao=observacao))

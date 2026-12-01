@@ -1,0 +1,23 @@
+{% load static patrimonio %}<!DOCTYPE html>
+<html lang="pt-br"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{% block titulo %}Patrimônio{% endblock %} · Patrimônio do MRE</title>
+<link rel="stylesheet" href="{% static 'inventario/app.css' %}"></head>
+<body>
+<header class="topo">
+  <a class="marca" href="{% url 'inicio' %}">Patrimônio do MRE</a>
+  {% if user.is_authenticated %}
+  <nav>
+    <a href="{% url 'inicio' %}">Postos e inventários</a>
+    {% meus_postos user as mp %}{% for p in mp %}<a href="{% url 'posto' p.pk %}">{{ p }}</a>{% endfor %}
+    {% if user|cpat %}{% solicitacoes_pendentes user as np %}<a href="{% url 'solicitacoes' %}">Solicitações de acesso{% if np %} <span class="pend">{{ np }}</span>{% endif %}</a>{% endif %}
+    {% if user.is_staff %}<a href="{% url 'admin:index' %}">Administração</a>{% endif %}
+  </nav>
+  <div class="usuario"><a href="{% url 'solicitar_acesso' %}" title="meu perfil de acesso">{{ user.get_full_name|default:user.username }}{% if user|cpat %} · CPAT{% elif user|sem_perfil %} · consulta{% endif %}</a>
+    <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button>Sair</button></form></div>
+  {% endif %}
+</header>
+<main>
+{% if messages %}<ul class="mensagens">{% for m in messages %}<li class="{{ m.tags }}">{{ m }}</li>{% endfor %}</ul>{% endif %}
+{% block conteudo %}{% endblock %}
+</main>
+</body></html>

@@ -1,0 +1,16 @@
+{% extends "inventario/base.html" %}{% block titulo %}Enviar relatório – {{ rel.unidade.sigla }} {{ rel.campanha.ano }}{% endblock %}
+{% block conteudo %}
+{% include "inventario/_trilha_anual.html" with extra="Enviar" %}
+<h1>Concluir e enviar à CPAT</h1>
+<div class="cartao"><dl class="dados">
+<dt>Salas conferidas</dt><dd>{{ resumo.conferidas }} de {{ resumo.salas }}</dd>
+<dt>Registros</dt><dd>{{ resumo.encontrados }} encontrados{% if resumo.nao_conferem %} ({{ resumo.nao_conferem }} não conferem){% endif %} · {{ resumo.nao_encontrados_declarados }} não encontrados (marcados) · {{ resumo.sem_etiqueta }} sem etiqueta</dd>
+</dl>
+{% if nao_conferidas %}<p class="aviso"><b>{{ nao_conferidas|length }} sala(s) não marcada(s) como conferida(s):</b> {% for l in nao_conferidas %}{{ l }}{% if not forloop.last %}; {% endif %}{% endfor %}. Elas constarão do relatório como não conferidas.</p>{% endif %}
+<p class="mudo">No envio, os bens registrados nas salas conferidas que não foram {% if rel.cega %}lidos{% else %}marcados{% endif %} serão registrados como não encontrados. Depois do envio o relatório não pode mais ser alterado, a não ser que a CPAT o devolva.</p></div>
+<form method="post" class="cartao">{% csrf_token %}
+<div class="campo"><label class="obrig" for="chefe">Chefe da unidade</label><input id="chefe" name="chefe" value="{{ rel.chefe }}" required size="40"></div>
+<div class="campo"><label class="obrig" for="sup">Servidor que supervisionou o procedimento</label><input id="sup" name="supervisor" value="{{ rel.supervisor }}" required size="40"><div class="ajuda">Pode ser o próprio chefe.</div></div>
+<div class="campo"><label style="font-weight:400"><input type="checkbox" name="declaracao" value="1" required> Declaro que o supervisor é servidor público (não é terceirizado nem estagiário) e que o chefe da unidade e o supervisor conferem este relatório.</label></div>
+<button class="btn">Enviar à CPAT</button> <a class="btn sec" href="{% url 'coleta_unidade' rel.pk %}">Voltar à coleta</a></form>
+{% endblock %}

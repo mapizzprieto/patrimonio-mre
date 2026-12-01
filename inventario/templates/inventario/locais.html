@@ -1,0 +1,124 @@
+{% extends "inventario/base.html" %}{% block titulo %}Locais – {{ inv }}{% endblock %}
+{% block conteudo %}
+{% include "inventario/_trilha.html" with extra="Locais" %}
+<h1>Locais</h1>
+<nav class="abas"><a href="?" {% if aba == "locais" %}class="ativa"{% endif %}>Locais ({{ n_locais }})</a><a href="?aba=depara" {% if aba == "depara" %}class="ativa"{% endif %}>De-para das planilhas{% if n_sem_depara %} <span class="pend">{{ n_sem_depara }}</span>{% endif %}</a></nav>
+{% if aba == "locais" %}
+<p class="mudo">Cada local é uma sala, opcionalmente dentro de um andar e de um prédio. Renomear um prédio ou um andar vale para todas as salas dele.</p>
+{% if filtro_unidade %}<p class="aviso">Mostrando só as salas {{ filtro_unidade }}. <a href="?">mostrar todas</a></p>{% endif %}
+<datalist id="dl-predios">{% for p in predios %}<option value="{{ p }}">{% endfor %}</datalist>
+<datalist id="dl-andares">{% for a in andares %}<option value="{{ a }}">{% endfor %}</datalist>
+{% if pode_operar %}<details class="cartao"><summary><b>Novo local</b></summary>
+<form method="post" class="filtros" style="margin-top:.6rem">{% csrf_token %}<input type="hidden" name="acao" value="novo_local">
+<label>Prédio <span class="mudo">(opcional)</span><input name="predio" list="dl-predios" placeholder="ex.: Anexo I"></label>
+<label>Andar <span class="mudo">(opcional)</span><input name="andar" list="dl-andares" placeholder="ex.: 6º andar"></label>
+<label>Sala<input name="sala" required placeholder="ex.: 629"></label>
+<button class="btn">Cadastrar</button></form></details>{% endif %}
+
+{% for p in arvore %}{% with pid=forloop.counter %}
+{% if not so_sem_predio %}<details class="grupo-local predio" id="p{{ pid }}" {% if arvore|length == 1 %}open{% endif %}>
+<summary><b>{{ p.predio|default:"(sem prédio)" }}</b> <span class="mudo">· {{ p.salas }} sala{{ p.salas|pluralize }} · {{ p.bens }} bens ativos</span></summary>
+{% if pode_operar %}<form method="post" class="mini renomear">{% csrf_token %}<input type="hidden" name="acao" value="renomear"><input type="hidden" name="nivel" value="predio"><input type="hidden" name="predio" value="{{ p.predio }}"><input type="hidden" name="abrir" value="p{{ pid }}">
+  Renomear prédio <input name="novo" value="{{ p.predio }}" placeholder="(sem prédio)"> <button class="btn sec">Salvar</button></form>{% endif %}
+{% if pode_operar and unidades %}<form method="post" class="mini renomear">{% csrf_token %}<input type="hidden" name="acao" value="unidade_grupo"><input type="hidden" name="nivel" value="predio"><input type="hidden" name="predio" value="{{ p.predio }}"><input type="hidden" name="abrir" value="p{{ pid }}">
+  Atribuir todas as salas do prédio à unidade <select name="unidade">{% for x in unidades %}<option value="{{ x.pk }}">{{ x.sigla }}</option>{% endfor %}</select> <button class="btn sec" onclick="return confirm('Atribuir todas as salas deste prédio a esta unidade?')">Atribuir</button></form>{% endif %}
+{% endif %}
+{% for a in p.andares %}{% if p.andares|length > 1 or a.andar %}
+<details class="grupo-local andar{% if so_sem_predio %} raiz{% endif %}" id="p{{ pid }}a{{ forloop.counter }}" {% if n_locais <= 40 %}open{% endif %}>
+<summary><b>{{ a.andar|default:"(sem andar)" }}</b> <span class="mudo">· {{ a.salas|length }} sala{{ a.salas|length|pluralize }} · {{ a.bens }} bens ativos</span></summary>{% endif %}
+{% if pode_operar and p.andares|length > 1 or pode_operar and a.andar %}<form method="post" class="mini renomear">{% csrf_token %}<input type="hidden" name="acao" value="renomear"><input type="hidden" name="nivel" value="andar"><input type="hidden" name="predio" value="{{ p.predio }}"><input type="hidden" name="andar" value="{{ a.andar }}"><input type="hidden" name="abrir" value="p{{ pid }}a{{ forloop.counter }}">
+  Renomear andar <input name="novo" value="{{ a.andar }}" list="dl-andares" placeholder="(sem andar)"> <button class="btn sec">Salvar</button></form>{% endif %}
+{% if pode_operar and unidades and a.andar %}<form method="post" class="mini renomear">{% csrf_token %}<input type="hidden" name="acao" value="unidade_grupo"><input type="hidden" name="nivel" value="andar"><input type="hidden" name="predio" value="{{ p.predio }}"><input type="hidden" name="andar" value="{{ a.andar }}"><input type="hidden" name="abrir" value="p{{ pid }}a{{ forloop.counter }}">
+  Atribuir todas as salas do andar à unidade <select name="unidade">{% for x in unidades %}<option value="{{ x.pk }}">{{ x.sigla }}</option>{% endfor %}</select> <button class="btn sec" onclick="return confirm('Atribuir todas as salas deste andar a esta unidade?')">Atribuir</button></form>{% endif %}
+<div class="tabela"><table class="salas">
+<tr><th>Sala</th>{% if unidades %}<th>Unidade responsável</th>{% endif %}<th class="num">Bens ativos</th>{% if pode_operar %}<th></th>{% endif %}</tr>
+{% for l in a.salas %}<tr id="l{{ l.pk }}"><td>{{ l.sala }}</td>{% if unidades %}<td>{% if l.unidade %}<span title="{{ l.unidade.nome }}">{{ l.unidade.sigla }}</span>{% else %}<span class="etq nao-localizado">sem unidade</span>{% endif %}</td>{% endif %}
+<td class="num"><a href="{% url 'inventario' inv.pk %}?local={{ l.pk }}">{{ l.bens }}</a></td>
+{% if pode_operar %}<td class="acoes-sala"><details><summary class="lnk">editar</summary>
+  <form method="post" class="mini">{% csrf_token %}<input type="hidden" name="acao" value="editar_local"><input type="hidden" name="id" value="{{ l.pk }}"><input type="hidden" name="abrir" value="p{{ pid }}a{{ forloop.parentloop.counter }}">
+  <input name="predio" value="{{ l.predio }}" list="dl-predios" placeholder="prédio" size="14"><input name="andar" value="{{ l.andar }}" list="dl-andares" placeholder="andar" size="10"><input name="sala" value="{{ l.sala }}" required size="14">{% if unidades %}<select name="unidade"><option value="">— sem unidade —</option>{% for x in unidades %}<option value="{{ x.pk }}" {% if x.pk == l.unidade_id %}selected{% endif %}>{{ x.sigla }}</option>{% endfor %}</select>{% endif %}<button class="btn sec">Salvar</button></form></details>
+  {% if not l.bens %}<form method="post" class="inline" onsubmit="return confirm('Excluir o local {{ l|escapejs }}?')">{% csrf_token %}<input type="hidden" name="acao" value="excluir_local"><input type="hidden" name="id" value="{{ l.pk }}"><input type="hidden" name="abrir" value="p{{ pid }}a{{ forloop.parentloop.counter }}"><button class="lnk">excluir</button></form>{% endif %}</td>{% endif %}
+</tr>{% endfor %}
+</table></div>
+{% if pode_operar %}<form method="post" class="mini nova-sala">{% csrf_token %}<input type="hidden" name="acao" value="novo_local"><input type="hidden" name="predio" value="{{ p.predio }}"><input type="hidden" name="andar" value="{{ a.andar }}"><input type="hidden" name="abrir" value="p{{ pid }}a{{ forloop.counter }}">
+  Nova sala {% if a.andar %}no {{ a.andar }}{% else %}aqui{% endif %} <input name="sala" required placeholder="sala" size="14"> <button class="btn sec">Cadastrar</button></form>{% endif %}
+{% if p.andares|length > 1 or a.andar %}</details>{% endif %}
+{% endfor %}
+{% if not so_sem_predio %}{% if pode_operar %}<form method="post" class="mini nova-sala">{% csrf_token %}<input type="hidden" name="acao" value="novo_local"><input type="hidden" name="predio" value="{{ p.predio }}"><input type="hidden" name="abrir" value="p{{ pid }}">
+  Novo andar {% if p.predio %}no {{ p.predio }}{% endif %} <input name="andar" required list="dl-andares" placeholder="andar" size="12"> com a sala <input name="sala" required placeholder="sala" size="12"> <button class="btn sec">Cadastrar</button></form>{% endif %}
+</details>{% endif %}
+{% endwith %}{% empty %}<p class="mudo">Nenhum local cadastrado.</p>{% endfor %}
+<script>
+(function(){ const alvo = location.hash && document.querySelector(location.hash);
+  for (let e = alvo; e; e = e.parentElement) if (e.tagName === 'DETAILS') e.open = true;
+  if (alvo) alvo.scrollIntoView(); })();
+</script>
+{% else %}
+<p class="mudo">{% if todos %}Mostrando todos os {{ n_textos }} textos. <a href="?aba=depara">Mostrar só os sem de-para ({{ n_sem_depara }})</a>{% else %}Mostrando os {{ n_sem_depara }} textos sem de-para. <a href="?aba=depara&todos=1">Mostrar todos ({{ n_textos }})</a>{% endif %}</p>
+<p class="mudo">Cada texto de localização que veio da planilha pode ser associado a um local cadastrado, a um local novo (a sugestão já vem preenchida) ou marcado como "não é local" (ex.: "BENS BAIXADOS"). Salvar o de-para não altera os bens; isso só acontece em <b>Aplicar de-para aos bens</b>, que preenche o local apenas de bens que ainda não têm um. Diferenças de maiúsculas são ignoradas.</p>
+{% if pode_operar %}
+<div class="acoes">
+  <button class="btn sec" type="button" id="b-sugestoes">Usar a sugestão em todos os textos sem de-para</button>
+  <form method="post" class="inline" onsubmit="return confirm('Preencher o local dos bens conforme o de-para salvo?')">{% csrf_token %}<input type="hidden" name="acao" value="aplicar">{% if todos %}<input type="hidden" name="todos" value="1">{% endif %}<button class="btn" {% if not pendentes_aplicar %}disabled{% endif %}>Aplicar de-para aos bens ({{ pendentes_aplicar }})</button></form>
+</div>
+<form method="post" id="f-depara">{% csrf_token %}<input type="hidden" name="acao" value="salvar_depara">{% if todos %}<input type="hidden" name="todos" value="1">{% endif %}<input type="hidden" name="linhas" value="{{ textos|length }}">
+{% endif %}
+{{ estrutura|json_script:"dados-estrutura" }}
+<datalist id="lista-locais">{% for l in locais %}<option value="{{ l }}">{% endfor %}</datalist>
+<div class="tabela"><table>
+<tr><th>Na planilha</th><th class="num">Bens (ativos/total)</th><th class="num">Sem local</th><th>De-para</th></tr>
+{% for t in textos %}<tr>
+<td><a href="{% url 'inventario' inv.pk %}?situacao=todos&q={{ t.texto|urlencode }}">{{ t.texto }}</a>{% if t.variantes %}<div class="mudo" style="font-size:.8rem">também: {{ t.variantes|join:", " }}</div>{% endif %}<input type="hidden" name="texto_{{ forloop.counter0 }}" value="{{ t.texto }}"></td>
+<td class="num">{{ t.ativos }}/{{ t.total }}</td><td class="num">{{ t.sem_local }}</td>
+<td>{% if pode_operar %}<div class="depara">
+  <select name="escolha_{{ forloop.counter0 }}" class="escolha" data-tem="{% if t.mapa %}1{% endif %}">
+    <option value="">— sem de-para —</option>
+    <option value="novo">Criar novo local →</option>
+    <option value="existente" {% if t.mapa.local %}selected{% endif %}>Local cadastrado →</option>
+    <option value="ignorar" {% if t.mapa.ignorar %}selected{% endif %}>Não é um local</option>
+  </select>
+  <span class="existente" hidden><input name="existente_{{ forloop.counter0 }}" list="lista-locais" value="{{ t.mapa.local|default:'' }}" placeholder="digite para buscar" size="34"></span>
+  <span class="novo" hidden>
+    <select name="predio_{{ forloop.counter0 }}" class="sel-predio" data-sug="{{ t.sugestao.predio }}"></select><input name="predio_{{ forloop.counter0 }}_novo" class="txt-novo" placeholder="novo prédio" size="12" hidden>
+    <select name="andar_{{ forloop.counter0 }}" class="sel-andar" data-sug="{{ t.sugestao.andar }}"></select><input name="andar_{{ forloop.counter0 }}_novo" class="txt-novo" placeholder="novo andar" size="10" hidden>
+    <input name="sala_{{ forloop.counter0 }}" value="{{ t.sugestao.sala }}" placeholder="sala" size="18"></span>
+  </div>
+{% else %}{% if t.mapa.ignorar %}Não é um local{% elif t.mapa.local %}{{ t.mapa.local }}{% else %}—{% endif %}{% endif %}</td>
+</tr>{% empty %}<tr><td colspan="4" class="mudo">{% if todos %}Nenhum texto de localização herdado.{% else %}Todos os textos já têm de-para.{% endif %}</td></tr>{% endfor %}
+</table></div>
+{% if pode_operar %}<div class="acoes" style="margin-top:.8rem"><button class="btn">Salvar de-para</button></div></form>
+<script>
+(function(){
+  const sync = s => { const d = s.closest('.depara');
+    d.querySelector('.novo').hidden = s.value !== 'novo'; d.querySelector('.existente').hidden = s.value !== 'existente'; };
+  document.querySelectorAll('select.escolha').forEach(s => { s.addEventListener('change', () => sync(s)); sync(s); });
+  // prédio e andar: escolher entre os cadastrados; "outro…" só quando for mesmo um prédio/andar novo
+  const EST = JSON.parse(document.getElementById('dados-estrutura').textContent);
+  const norm = t => (t || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
+  const opcoes = (sel, lista, vazio, sugestao) => {
+    sel.innerHTML = '';
+    sel.add(new Option(vazio, ''));
+    lista.filter(Boolean).forEach(v => sel.add(new Option(v, v)));
+    sel.add(new Option('outro…', '__novo__'));
+    const igual = lista.find(v => v && norm(v) === norm(sugestao));
+    const txt = sel.nextElementSibling;
+    if (igual) sel.value = igual;
+    else if (sugestao) { sel.value = '__novo__'; txt.value = sugestao; }
+    else sel.value = '';
+    txt.hidden = sel.value !== '__novo__';
+  };
+  document.querySelectorAll('select.sel-predio').forEach(sp => {
+    const sa = sp.parentElement.querySelector('select.sel-andar');
+    const andares = () => sp.value === '__novo__' ? [] : (EST[sp.value] || []);
+    opcoes(sp, Object.keys(EST), '(sem prédio)', sp.dataset.sug);
+    opcoes(sa, andares(), '(sem andar)', sa.dataset.sug);
+    sp.addEventListener('change', () => { sp.nextElementSibling.hidden = sp.value !== '__novo__'; opcoes(sa, andares(), '(sem andar)', sa.value === '__novo__' ? '' : sa.value); });
+    sa.addEventListener('change', () => { sa.nextElementSibling.hidden = sa.value !== '__novo__'; });
+  });
+  document.getElementById('b-sugestoes').onclick = () => document.querySelectorAll('select.escolha').forEach(s => {
+    if (!s.value && !s.dataset.tem) { s.value = 'novo'; sync(s); }
+  });
+})();
+</script>{% endif %}
+{% endif %}
+{% endblock %}

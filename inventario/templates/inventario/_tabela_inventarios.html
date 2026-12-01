@@ -1,0 +1,6 @@
+<div class="tabela"><table>
+<tr>{% if mostrar_posto %}<th>Posto</th><th class="so-largo">Cidade</th>{% endif %}<th>Inventário</th><th>Moeda</th><th class="num">Bens ativos</th><th class="num">Último nº</th><th class="num">Vagos</th></tr>
+{% for i in inventarios %}<tr data-continente="{{ i.posto.continente }}" data-pais="{{ i.posto.pais }}" data-cidade="{{ i.posto.cidade }}">{% if mostrar_posto %}<td><a href="{% url 'posto' i.posto.pk %}">{{ i.posto }}</a></td><td class="so-largo mudo">{{ i.posto.cidade|default:"—" }}{% if i.posto.pais %}, {{ i.posto.pais }}{% endif %}</td>{% endif %}
+<td><a href="{% url 'inventario' i.pk %}">{{ i.nome }}</a></td><td>{{ i.moeda }}</td><td class="num">{{ i.ativos }}</td><td class="num">{{ i.ultimo|default:"—" }}</td><td class="num">{{ i.vagos }}</td></tr>
+{% empty %}<tr><td colspan="7" class="mudo">Nenhum inventário.</td></tr>{% endfor %}
+</table></div>

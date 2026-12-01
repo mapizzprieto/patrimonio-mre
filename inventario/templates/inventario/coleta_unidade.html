@@ -1,0 +1,208 @@
+{% extends "inventario/base.html" %}{% load static %}{% block titulo %}Inventário físico {{ rel.campanha.ano }} – {{ rel.unidade.sigla }}{% endblock %}
+{% block conteudo %}
+{% include "inventario/_trilha_anual.html" with extra="Coleta" %}
+<h1>Inventário físico {{ rel.campanha.ano }} · {{ rel.unidade.sigla }} <span class="mudo">· {% if rel.cega %}sem lista{% else %}com lista{% endif %}</span></h1>
+{% if rel.situacao == "devolvido" %}<p class="aviso"><b>Relatório devolvido pela CPAT:</b> {{ rel.devolucao }}</p>{% endif %}
+<p class="mudo">Confira uma sala de cada vez. {% if rel.cega %}Digite o número de patrimônio de cada bem que encontrar e confirme se o cadastro confere.{% else %}Marque cada bem da lista como encontrado ou não encontrado; acrescente os que estiverem na sala e não constarem da lista.{% endif %} Itens sem etiqueta também devem ser registrados. Ao terminar a sala, marque-a como conferida{% if rel.cega %}: os bens registrados nela e não lidos serão considerados não encontrados{% endif %}.</p>
+
+<div class="coleta-layout">
+<aside class="cartao lista-salas"><b>Salas da unidade ({{ salas|length }})</b>
+{% for l in salas %}<a href="?sala={{ l.pk }}" class="{% if sala and l.pk == sala.pk %}atual{% endif %}">{% if l.pk in conferidas %}✔{% else %}○{% endif %} {{ l }}{% if l.n_obs %} <span class="mudo">({{ l.n_obs }})</span>{% endif %}</a>{% empty %}<p class="mudo">Nenhuma sala sob responsabilidade desta unidade. Avise a CPAT.</p>{% endfor %}
+<div style="margin-top:.8rem"><a class="btn" href="{% url 'enviar_relatorio' rel.pk %}">Concluir e enviar à CPAT…</a></div>
+<div style="margin-top:.4rem"><a class="lnk" href="{% url 'relatorio_unidade' rel.pk %}">ver tudo o que foi registrado</a></div>
+</aside>
+
+<section>
+{% if not sala %}<p class="mudo">Escolha uma sala na lista.</p>{% else %}
+<h2 style="margin-top:0">{{ sala }} {% if sala_conferida %}<span class="etq sit-processado">conferida</span>{% endif %}</h2>
+
+<div class="cartao" id="entrada">
+<form id="f-numero" class="filtros" autocomplete="off">
+<label>{% if rel.cega %}Número de patrimônio{% else %}Número (lido ou digitado; também para bens fora da lista){% endif %}<input id="numero" inputmode="numeric" autofocus></label>
+<button class="btn">Consultar</button> <button class="btn sec" type="button" id="b-camera">Câmera</button></form>
+<p class="erro-msg" id="erro" hidden></p>
+<div id="confirmar" class="consulta" hidden></div>
+<div id="camera" class="camera-compacta" hidden><video id="video" playsinline muted></video><p class="mudo" id="cam-status">Abrindo a câmera…</p><button class="btn sec" type="button" id="b-fechar-camera">Fechar câmera</button></div>
+<p class="mudo ajuda-teclado">Com leitor de código de barras ou teclado: depois da consulta, <b>Enter</b> com o campo vazio confirma que o bem confere.</p>
+</div>
+
+{% if not rel.cega %}
+<h3>Bens registrados nesta sala ({{ itens|length }}{% if pendentes %}, <span id="n-pend">{{ pendentes }}</span> sem marcação{% endif %})</h3>
+<div class="tabela"><table id="itens">
+<tr><th class="num">Nº</th><th>Descrição</th><th>Estado</th><th>Responsável</th><th>Marcação</th></tr>
+{% for v in itens %}<tr data-numero="{{ v.numero.numero }}"><td class="num">{{ v.numero.numero }}</td><td>{{ v.descricao|truncatechars:80 }}</td><td>{{ v.get_estado_display|default:"—" }}</td><td>{{ v.responsavel|default:"—" }}</td>
+<td class="marcacao">{% if v.obs %}<b>{% if v.obs.tipo == "encontrado" %}encontrado{% if v.obs.local_id != sala.pk %} em {{ v.obs.local }}{% endif %}{% if v.obs.confere is False %} (não confere){% endif %}{% else %}não encontrado{% endif %}</b> <button class="lnk" data-desfazer="{{ v.obs.pk }}">desfazer</button>
+{% else %}<button class="btn sec" data-marcar="1">Encontrado</button> <button class="btn sec" data-marcar="0">Não encontrado</button> <button class="lnk" data-diferencas>com diferenças…</button>{% endif %}</td></tr>
+{% empty %}<tr><td colspan="5" class="mudo">Nenhum bem registrado nesta sala.</td></tr>{% endfor %}
+</table></div>
+{% endif %}
+
+<h3>Registrado nesta sala (<span id="n-leituras">{{ leituras|length }}</span>)</h3>
+<div id="leituras">{% for o in leituras %}<div class="leitura {% if o.tipo == 'sem_etiqueta' or o.tipo == 'nao_encontrado' or o.confere is False %}alerta{% elif not o.vinculo or o.vinculo.data_baixa %}erro{% else %}ok{% endif %}" data-obs="{{ o.pk }}"{% if o.numero %} data-numero="{{ o.numero }}"{% endif %}>
+<div><b class="n">{{ o.numero|default:"—" }}</b> <span class="etq">{{ o.get_tipo_display }}{% if o.confere is False %} – não confere{% endif %}</span>
+<span class="mudo">{% if o.estado %}estado {{ o.get_estado_display|lower }}{% endif %}{% if o.responsavel %} resp. {{ o.responsavel }}{% endif %}{% if o.vinculo and o.vinculo.local_id != sala.pk and o.tipo == "encontrado" %} registrado em {{ o.vinculo.local|default:"—" }}{% endif %}</span></div>
+<div>{% if o.vinculo %}{{ o.vinculo.descricao|truncatechars:90 }}{% else %}{{ o.descricao|default:"(sem cadastro)"|truncatechars:90 }}{% endif %}</div>
+<div class="acoes-l"><button class="lnk" data-desfazer="{{ o.pk }}">desfazer</button></div></div>{% empty %}<p class="mudo" id="nada">Nada registrado ainda.</p>{% endfor %}</div>
+
+<details class="cartao"><summary><b>Item sem etiqueta de patrimônio</b></summary>
+<form id="f-sem" class="filtros" style="margin-top:.5rem">
+<label>Descrição<input id="sem-desc" required size="40" placeholder="ex.: cadeira giratória preta, sem braços"></label>
+<label>Estado<select id="sem-estado"><option value="">—</option>{% for v, r in estados %}<option value="{{ v }}">{{ r }}</option>{% endfor %}</select></label>
+<button class="btn sec">Registrar</button></form></details>
+
+<div class="acoes" style="margin-top:1rem">
+{% if sala_conferida %}<form method="post" class="inline">{% csrf_token %}<input type="hidden" name="acao" value="desconferir"><input type="hidden" name="sala" value="{{ sala.pk }}"><button class="btn sec">Desmarcar sala como conferida</button></form>
+{% else %}<form method="post" class="inline" {% if not rel.cega and pendentes %}onsubmit="return confirm('{{ pendentes }} bens sem marcação serão considerados não encontrados no envio. Marcar a sala como conferida?')"{% endif %}>{% csrf_token %}<input type="hidden" name="acao" value="conferir"><input type="hidden" name="sala" value="{{ sala.pk }}"><button class="btn">Marcar sala como conferida</button></form>{% endif %}
+</div>
+{% endif %}
+</section></div>
+{% if sala %}
+{{ estados|json_script:"dados-estados" }}
+<script src="{% static 'inventario/leitor.js' %}"></script>
+<script>
+(function(){
+  "use strict";
+  const $ = id => document.getElementById(id);
+  const API = "{% url 'api_coleta_unidade' rel.pk %}", SALA = "{{ sala.pk }}", CEGA = {{ rel.cega|yesno:"true,false" }};
+  const CSRF = "{{ csrf_token }}";
+  const ESTADOS = JSON.parse($("dados-estados").textContent);
+  const input = $("numero"), painel = $("confirmar");
+  let pendente = null;   // número consultado aguardando confirmação
+  const ultimoReg = {n: "", t: 0};
+
+  const esc = t => { const d = document.createElement("div"); d.textContent = t ?? ""; return d.innerHTML; };
+  const vibrar = ok => { if (navigator.vibrate) navigator.vibrate(ok ? 60 : [60, 60, 60]); };
+  const erro = m => { $("erro").textContent = m || ""; $("erro").hidden = !m; if (m) vibrar(false); };
+  async function api(dados){
+    const fd = new FormData(); fd.append("sala", SALA);
+    Object.entries(dados).forEach(([k, v]) => fd.append(k, v ?? ""));
+    const r = await fetch(API, {method: "POST", body: fd, headers: {"X-CSRFToken": CSRF}});
+    return r.json();
+  }
+  const opcoesEstado = vazio => `<option value="">${vazio}</option>` + ESTADOS.map(([v, r]) => `<option value="${v}">${r}</option>`).join("");
+
+  // ---- consulta e confirmação (um toque: "Confere")
+  async function consultar(numero){
+    erro();
+    if (pendente){ input.value = ""; return erro(`Confirme ou cancele o nº ${pendente} antes de ler outro.`); }
+    const r = await api({acao: "consultar", numero});
+    if (r.erro) return erro(r.erro);
+    mostrar(r.cadastro, r.ja_lida);
+  }
+
+  function mostrar(c, jaLida){
+    pendente = c.numero; camera.pausar(true);
+    const ativo = c.situacao === "ativo";
+    const aviso = {baixado: "pertence a um bem <b>baixado</b>", vago: "é um número <b>vago</b> (nunca usado)",
+                   inexistente: "<b>não existe</b> no inventário — confira a etiqueta"}[c.situacao];
+    painel.innerHTML = `
+      ${jaLida ? `<p class="aviso">Já registrado neste relatório (${esc(jaLida)}). Confirmar substitui o registro anterior.</p>` : ""}
+      ${ativo ? `<dl class="dados"><dt>Nº</dt><dd><b>${c.numero}</b></dd><dt>Descrição</dt><dd>${esc(c.descricao)}</dd>
+        <dt>Estado</dt><dd>${esc(c.estado) || "—"}</dd><dt>Responsável</dt><dd>${esc(c.responsavel) || "—"}</dd>
+        <dt>Registrado em</dt><dd>${esc(c.local) || "(sem local)"}${String(c.local_id) !== SALA ? ' <span class="etq nao-localizado">outra sala</span>' : ""}</dd></dl>`
+      : `<p class="aviso">O nº <b>${c.numero}</b> ${aviso}. Descreva o que encontrou.</p>`}
+      <div class="acoes">
+        ${ativo ? '<button class="btn grande" data-r="confere">Confere</button> <button class="btn sec" data-r="nao">Não confere</button>'
+                : '<button class="btn" data-r="nao">Registrar</button>'}
+        <button class="lnk" data-r="cancelar">cancelar</button></div>
+      <details ${ativo ? "" : "open"}><summary class="lnk">${ativo ? "com diferenças (estado, responsável, observação)" : "detalhes"}</summary>
+        <div class="filtros"><label>Estado observado<select id="c-estado">${opcoesEstado(ativo ? "igual ao cadastro" : "—")}</select></label>
+        <label>Responsável observado<input id="c-resp" placeholder="${ativo ? "igual ao cadastro" : ""}"></label>
+        <label>Observação<input id="c-obs" size="30" placeholder="${ativo ? "opcional" : "descreva o item"}"></label></div></details>`;
+    painel.hidden = false; vibrar(ativo);
+    painel.scrollIntoView({block: "nearest", behavior: "smooth"});
+    painel.querySelectorAll("button[data-r]").forEach(b => b.onclick = () => responder(b.dataset.r));
+    input.value = ""; input.focus();
+  }
+
+  function fecharPainel(){ pendente = null; painel.hidden = true; painel.innerHTML = ""; camera.pausar(false); input.focus(); }
+
+  async function responder(r, extra){
+    if (!pendente) return;
+    if (r === "cancelar") return fecharPainel();
+    const dados = Object.assign({acao: "registrar", numero: pendente, encontrado: "1", confere: r === "confere" ? "1" : "0",
+      estado: $("c-estado") ? $("c-estado").value : "", responsavel: $("c-resp") ? $("c-resp").value : "",
+      descricao: $("c-obs") ? $("c-obs").value : ""}, extra || {});
+    const res = await api(dados);
+    if (res.erro) return erro(res.erro);
+    fecharPainel(); registrado(res.obs);
+  }
+
+  // ---- lista de registros e tabela (método com lista)
+  function registrado(o){
+    vibrar(o.classe === "ok");
+    if (o.numero){ ultimoReg.n = String(o.numero); ultimoReg.t = Date.now(); }
+    if ($("nada")) $("nada").remove();
+    const antigo = o.numero && document.querySelector(`#leituras [data-numero="${o.numero}"]`);
+    if (antigo) antigo.remove();
+    const el = document.createElement("div");
+    el.className = "leitura nova " + o.classe; el.dataset.obs = o.id; if (o.numero) el.dataset.numero = o.numero;
+    el.innerHTML = `<div><b class="n">${o.numero ?? "—"}</b> <span class="etq">${esc(o.rotulo)}</span> <span class="mudo">${esc(o.detalhes)}</span></div>
+      <div>${esc(o.item) || "(sem cadastro)"}${o.obs ? " — " + esc(o.obs) : ""}</div>
+      <div class="acoes-l"><button class="lnk" data-desfazer="${o.id}">desfazer</button></div>`;
+    $("leituras").prepend(el);
+    $("n-leituras").textContent = $("leituras").querySelectorAll(".leitura").length;
+    marcarLinha(o.numero, o);
+  }
+
+  function marcarLinha(numero, o){
+    const tr = numero && document.querySelector(`#itens tr[data-numero="${numero}"]`);
+    if (!tr) return;
+    const td = tr.querySelector(".marcacao");
+    if (o){
+      td.innerHTML = `<b>${o.tipo === "nao_encontrado" ? "não encontrado" : "encontrado" + (o.classe === "alerta" ? " (não confere)" : "")}</b> <button class="lnk" data-desfazer="${o.id}">desfazer</button>`;
+    } else {
+      td.innerHTML = '<button class="btn sec" data-marcar="1">Encontrado</button> <button class="btn sec" data-marcar="0">Não encontrado</button> <button class="lnk" data-diferencas>com diferenças…</button>';
+    }
+    const n = document.querySelectorAll('#itens [data-marcar="1"]').length;
+    if ($("n-pend")) $("n-pend").textContent = n;
+  }
+
+  document.addEventListener("click", async ev => {
+    const b = ev.target.closest("button"); if (!b) return;
+    if (b.dataset.desfazer){
+      ev.preventDefault();
+      const res = await api({acao: "desfazer", obs: b.dataset.desfazer});
+      if (res.erro) return erro(res.erro);
+      const el = document.querySelector(`#leituras [data-obs="${b.dataset.desfazer}"]`); if (el) el.remove();
+      $("n-leituras").textContent = $("leituras").querySelectorAll(".leitura").length;
+      marcarLinha(res.numero, null);
+    } else if (b.dataset.marcar !== undefined){
+      ev.preventDefault();
+      const numero = b.closest("tr").dataset.numero;
+      const res = await api({acao: "registrar", numero, encontrado: b.dataset.marcar, confere: "1"});
+      if (res.erro) return erro(res.erro);
+      registrado(res.obs);
+    } else if (b.dataset.diferencas !== undefined){
+      ev.preventDefault();
+      consultar(b.closest("tr").dataset.numero);
+    }
+  });
+
+  $("f-numero").addEventListener("submit", ev => {
+    ev.preventDefault();
+    const n = input.value.replace(/\D/g, "");
+    if (!n && pendente) return responder("confere");   // Enter com o campo vazio = confere
+    if (n) consultar(n);
+  });
+
+  $("f-sem").addEventListener("submit", async ev => {
+    ev.preventDefault();
+    const res = await api({acao: "sem_etiqueta", descricao: $("sem-desc").value, estado: $("sem-estado").value});
+    if (res.erro) return erro(res.erro);
+    $("sem-desc").value = ""; erro(); registrado(res.obs);
+  });
+
+  // ---- câmera: etiquetas do MRE são Code 128
+  const camera = LeitorCamera({video: $("video"), status: $("cam-status"), formatos: ["code_128"],
+    zxing: {js: "{% static 'inventario/vendor/zxing-wasm-3.1.8-reader.js' %}", wasm: "{% static 'inventario/vendor/zxing-wasm-3.1.8-reader.wasm' %}"},
+    aoLer: n => {   // a etiqueta recém-registrada pode continuar na frente da câmera por alguns segundos
+      if (ultimoReg.n === n && Date.now() - ultimoReg.t < 20000) return;
+      consultar(n);
+    }});
+  $("b-camera").onclick = () => { $("camera").hidden = false; camera.abrir(); };
+  $("b-fechar-camera").onclick = () => { camera.fechar(); $("camera").hidden = true; input.focus(); };
+})();
+</script>
+{% endif %}
+{% endblock %}

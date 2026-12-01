@@ -1,0 +1,9 @@
+{% extends "inventario/base.html" %}{% block titulo %}{% if verif.parcial %}Concluir verificação parcial{% else %}Encerrar inventário físico{% endif %}{% endblock %}
+{% block conteudo %}
+{% include "inventario/_trilha.html" with extra="Encerrar" %}
+<h1>{% if verif.parcial %}Concluir verificação parcial{% else %}Encerrar inventário físico{% endif %}</h1>
+<div class="cartao"><p>{% if verif.parcial %}Ao concluir, não é mais possível registrar leituras nem resolver ocorrências desta verificação. As correções já aplicadas aos bens permanecem.{% else %}Ao encerrar, as listas são congeladas no relatório a ser assinado e não é mais possível registrar leituras nem resolver itens.{% endif %}</p>
+<div class="tabela"><table><tr><th>Lista</th><th class="num">Itens</th><th class="num">Pendentes</th></tr>
+{% for num, c in contagens.items %}<tr><td>{{ num }}. {{ c.titulo }}</td><td class="num">{{ c.total }}</td><td class="num">{{ c.pendentes|default_if_none:"" }}</td></tr>{% endfor %}</table></div>
+<form method="post" style="margin-top:1rem">{% csrf_token %}<div class="acoes"><button class="btn">{% if verif.parcial %}Concluir{% else %}Encerrar e gerar relatório{% endif %}</button><a class="btn sec" href="{% url 'verificacao' verif.pk %}">Voltar</a></div></form></div>
+{% endblock %}

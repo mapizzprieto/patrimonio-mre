@@ -1,0 +1,23 @@
+{% extends "inventario/base.html" %}{% block titulo %}Solicitações de acesso{% endblock %}
+{% block conteudo %}
+<h1>Solicitações de acesso</h1>
+<h2>Pendentes ({{ pendentes|length }})</h2>
+{% for s in pendentes %}<div class="cartao">
+  <dl class="dados">
+    <dt>Solicitante</dt><dd><b>{{ s.usuario.get_full_name|default:s.usuario.username }}</b> ({{ s.usuario.username }}){% if s.usuario.email %} · {{ s.usuario.email }}{% endif %}</dd>
+    <dt>Pedido</dt><dd>{{ s.get_tipo_display }}{% for p in s.postos.all %}{% if forloop.first %}: {% endif %}{{ p }}{% if not forloop.last %}, {% endif %}{% endfor %}{% for x in s.unidades.all %}{% if forloop.first %}: {% endif %}{{ x.sigla }}{% if not forloop.last %}, {% endif %}{% endfor %}</dd>
+    <dt>Perfil atual</dt><dd>{% if s.usuario.perfil %}{{ s.usuario.perfil.get_tipo_display }}{% for p in s.usuario.perfil.postos.all %}{% if forloop.first %}: {% endif %}{{ p }}{% if not forloop.last %}, {% endif %}{% endfor %}{% for x in s.usuario.perfil.unidades.all %}{% if forloop.first %}; unidades: {% endif %}{{ x.sigla }}{% if not forloop.last %}, {% endif %}{% endfor %}{% else %}nenhum{% endif %}</dd>
+    <dt>Justificativa</dt><dd>{{ s.justificativa }}</dd>
+    <dt>Enviada em</dt><dd>{{ s.criada_em|date:"d/m/Y H:i" }}</dd>
+  </dl>
+  <form method="post" action="{% url 'decidir_solicitacao' s.pk %}" class="mini" style="margin-top:.6rem">{% csrf_token %}
+    <input name="resposta" placeholder="resposta ao solicitante (obrigatória para recusar)">
+    <button class="btn" name="decisao" value="aprovar">Aprovar</button>
+    <button class="btn perigo" name="decisao" value="recusar">Recusar</button>
+  </form>
+</div>{% empty %}<p class="mudo">Nenhuma solicitação pendente.</p>{% endfor %}
+<h2>Decididas recentemente</h2>
+<div class="tabela"><table><tr><th>Solicitante</th><th>Pedido</th><th>Decisão</th><th>Por</th><th>Em</th><th>Resposta</th></tr>
+{% for s in decididas %}<tr><td>{{ s.usuario.get_full_name|default:s.usuario.username }}</td><td>{{ s.get_tipo_display }}{% for p in s.postos.all %}{% if forloop.first %}: {% endif %}{{ p }}{% if not forloop.last %}, {% endif %}{% endfor %}{% for x in s.unidades.all %}{% if forloop.first %}: {% endif %}{{ x.sigla }}{% if not forloop.last %}, {% endif %}{% endfor %}</td><td>{{ s.get_situacao_display }}</td><td>{{ s.decidida_por|default:"—" }}</td><td>{{ s.decidida_em|date:"d/m/Y" }}</td><td>{{ s.resposta|default:"—" }}</td></tr>
+{% empty %}<tr><td colspan="6" class="mudo">Nenhuma.</td></tr>{% endfor %}</table></div>
+{% endblock %}

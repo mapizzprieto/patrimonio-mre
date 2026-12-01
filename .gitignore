@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+staticfiles/
+.env
+*.sqlite3
+*.zip
+relatorios/

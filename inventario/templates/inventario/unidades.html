@@ -1,0 +1,65 @@
+{% extends "inventario/base.html" %}{% block titulo %}Unidades – {{ inv }}{% endblock %}
+{% block conteudo %}
+{% include "inventario/_trilha.html" with extra="Unidades" %}
+<h1>Unidades responsáveis</h1>
+<nav class="abas"><a href="?" {% if aba == "unidades" %}class="ativa"{% endif %}>Unidades</a><a href="?aba=depara" {% if aba == "depara" %}class="ativa"{% endif %}>Carga inicial (de-para da planilha){% if pend.bens_sem_unidade %} <span class="pend">{{ pend.bens_sem_unidade }}</span>{% endif %}</a><a href="{% url 'campanhas' inv.pk %}">Inventário físico anual</a></nav>
+
+<div class="cartao"><b>Pendências</b>
+<ul class="pendencias">
+<li>{% if pend.locais_sem_unidade %}<a href="{% url 'locais' inv.pk %}?sem_unidade=1">{{ pend.locais_sem_unidade }} salas sem unidade responsável</a>{% else %}Todas as salas têm unidade responsável{% endif %}</li>
+<li>{% if pend.bens_sem_local %}<a href="{% url 'inventario' inv.pk %}?local=nenhum">{{ pend.bens_sem_local }} bens ativos sem local</a>{% else %}Todos os bens ativos têm local{% endif %}</li>
+<li>{% if pend.bens_sem_unidade %}<a href="{% url 'inventario' inv.pk %}?unidade=nenhuma">{{ pend.bens_sem_unidade }} bens ativos sem unidade responsável</a>{% else %}Todos os bens ativos têm unidade responsável{% endif %}</li>
+<li>{% if pend.carga_fora_da_sala %}<a href="{% url 'inventario' inv.pk %}?problema=carga_fora_da_sala">{{ pend.carga_fora_da_sala }} bens com carga diferente da unidade da sala</a>{% else %}Nenhum bem com carga diferente da unidade da sala{% endif %}</li>
+<li>{% if pend.nao_localizados %}<a href="{% url 'inventario' inv.pk %}?nao_localizado=1">{{ pend.nao_localizados }} bens não localizados</a>{% else %}Nenhum bem marcado como não localizado{% endif %}</li>
+</ul>
+{% if cpat and pend.locais_sem_unidade %}<form method="post" class="mini">{% csrf_token %}<input type="hidden" name="acao" value="sugerir_salas">
+  <button class="btn sec">Atribuir às salas sem unidade a unidade com mais bens nelas ({{ sugestoes_salas }})</button>
+  <label style="font-weight:400"><input type="checkbox" name="resto_cpat" value="1"> e as demais à CPAT</label></form>{% endif %}
+</div>
+
+{% if aba == "unidades" %}
+<p class="mudo">A unidade superior serve só para organizar esta lista; o inventário físico de cada unidade é independente.</p>
+{% if cpat %}<details class="cartao"><summary><b>Nova unidade</b></summary>
+<form method="post" class="filtros" style="margin-top:.6rem">{% csrf_token %}<input type="hidden" name="acao" value="nova">
+<label>Sigla<input name="sigla" required size="10"></label><label>Nome<input name="nome" required size="40"></label>
+<label>Secretaria<input name="secretaria" size="8"></label>
+<label>Superior<select name="superior"><option value="">—</option>{% for x in todas %}<option value="{{ x.pk }}">{{ x.sigla }}</option>{% endfor %}</select></label>
+<button class="btn">Cadastrar</button></form></details>{% endif %}
+<div class="tabela"><table>
+<tr><th>Sigla</th><th>Nome</th><th>Secretaria</th><th class="num">Salas</th><th class="num">Bens (carga)</th><th>Método do inventário físico</th>{% if cpat %}<th></th>{% endif %}</tr>
+{% for u in arvore %}<tr id="u{{ u.pk }}" {% if not u.ativa %}class="baixado"{% endif %}>
+<td><span style="display:inline-block;width:calc({{ u.nivel }} * 1.2rem)"></span><b>{{ u.sigla }}</b></td>
+<td>{{ u.nome }}{% if not u.ativa %} <span class="mudo">(inativa)</span>{% endif %}</td><td>{{ u.secretaria }}</td>
+<td class="num">{% if u.n_salas %}<a href="{% url 'locais' inv.pk %}?unidade={{ u.pk }}">{{ u.n_salas }}</a>{% else %}0{% endif %}</td>
+<td class="num">{% if u.n_bens %}<a href="{% url 'inventario' inv.pk %}?unidade={{ u.pk }}">{{ u.n_bens }}</a>{% else %}0{% endif %}</td>
+<td>{{ u.get_metodo_display }}</td>
+{% if cpat %}<td><details><summary class="lnk">editar</summary>
+<form method="post" class="mini">{% csrf_token %}<input type="hidden" name="acao" value="editar"><input type="hidden" name="id" value="{{ u.pk }}">
+<input name="sigla" value="{{ u.sigla }}" size="8" required><input name="nome" value="{{ u.nome }}" size="30" required><input name="secretaria" value="{{ u.secretaria }}" size="6" placeholder="secretaria">
+<select name="superior"><option value="">— sem superior —</option>{% for x in todas %}{% if x.pk != u.pk %}<option value="{{ x.pk }}" {% if x.pk == u.superior_id %}selected{% endif %}>{{ x.sigla }}</option>{% endif %}{% endfor %}</select>
+<select name="metodo">{% for v, r in metodos %}<option value="{{ v }}" {% if v == u.metodo %}selected{% endif %}>{{ r }}</option>{% endfor %}</select>
+<label style="font-weight:400"><input type="checkbox" name="ativa" value="1" {% if u.ativa %}checked{% endif %}> ativa</label>
+<button class="btn sec">Salvar</button></form></details></td>{% endif %}
+</tr>{% endfor %}
+</table></div>
+{% else %}
+<p class="mudo">Cada texto de "unidade responsável" que veio da planilha pode ser associado a uma unidade (pela sigla). Salvar não altera os bens; <b>Aplicar aos bens</b> preenche a carga apenas de bens ativos que ainda não têm unidade. A sugestão é a sigla ou nome exatos, ou a primeira sigla conhecida que aparece no texto — confira antes de usar.</p>
+<p class="mudo">{% if todos %}Mostrando todos os {{ n_textos }} textos. <a href="?aba=depara">Mostrar só os pendentes ({{ n_pend }})</a>{% else %}Mostrando os {{ n_pend }} textos com bens sem unidade e sem de-para. <a href="?aba=depara&todos=1">Mostrar todos ({{ n_textos }})</a>{% endif %}</p>
+{% if cpat %}<div class="acoes">
+  <button class="btn sec" type="button" id="b-sug">Usar a sugestão onde não há de-para</button>
+  <form method="post" class="inline" onsubmit="return confirm('Preencher a unidade dos bens conforme o de-para salvo?')">{% csrf_token %}<input type="hidden" name="acao" value="aplicar_depara"><button class="btn" {% if not pendentes_aplicar %}disabled{% endif %}>Aplicar aos bens ({{ pendentes_aplicar }})</button></form>
+</div>
+<form method="post">{% csrf_token %}<input type="hidden" name="acao" value="salvar_depara"><input type="hidden" name="linhas" value="{{ textos|length }}">{% if todos %}<input type="hidden" name="todos" value="1">{% endif %}{% endif %}
+<datalist id="dl-siglas">{% for x in siglas %}<option value="{{ x.sigla }}">{{ x.nome }}</option>{% endfor %}</datalist>
+<div class="tabela"><table>
+<tr><th>Na planilha</th><th class="num">Bens (ativos/total)</th><th class="num">Ativos sem unidade</th><th>Unidade</th><th>Sugestão</th></tr>
+{% for t in textos %}<tr><td><a href="{% url 'inventario' inv.pk %}?q={{ t.texto|urlencode }}">{{ t.texto }}</a>{% if t.variantes %}<div class="mudo" style="font-size:.8rem">também: {{ t.variantes|join:", " }}</div>{% endif %}<input type="hidden" name="texto_{{ forloop.counter0 }}" value="{{ t.texto }}"></td>
+<td class="num">{{ t.ativos }}/{{ t.total }}</td><td class="num">{{ t.sem_unidade }}</td>
+<td>{% if cpat %}<input name="unidade_{{ forloop.counter0 }}" class="dp-unidade" list="dl-siglas" value="{{ t.mapa.sigla|default:'' }}" data-sug="{{ t.sugestao.sigla|default:'' }}" size="12" placeholder="sigla">{% else %}{{ t.mapa|default:"—" }}{% endif %}</td>
+<td class="mudo">{% if t.sugestao %}{{ t.sugestao.sigla }} – {{ t.sugestao.nome }}{% else %}—{% endif %}</td></tr>
+{% empty %}<tr><td colspan="5" class="mudo">Nada pendente.</td></tr>{% endfor %}
+</table></div>
+{% if cpat %}<div class="acoes" style="margin-top:.8rem"><button class="btn">Salvar de-para</button></div></form>
+<script>document.getElementById('b-sug').onclick = () => document.querySelectorAll('.dp-unidade').forEach(i => { if (!i.value && i.dataset.sug) i.value = i.dataset.sug; });</script>{% endif %}
+{% endif %}
+{% endblock %}

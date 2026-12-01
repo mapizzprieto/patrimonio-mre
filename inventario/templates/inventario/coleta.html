@@ -1,0 +1,152 @@
+{% extends "inventario/base.html" %}{% load static %}{% block titulo %}Coleta – {{ inv }}{% endblock %}
+{% block conteudo %}
+{% include "inventario/_trilha.html" with extra="Coleta" %}
+<h1>{% if verif.parcial %}Verificação parcial{% else %}Coleta{% endif %} <a class="lnk" href="{% url 'verificacao' verif.pk %}">{% if verif.parcial %}ver verificados e ocorrências{% else %}ver listas{% endif %}</a></h1>
+{% if verif.parcial %}<p class="mudo">Cada leitura corrige na hora o estado, o local e o responsável do bem, conforme os campos abaixo. Campos em branco não alteram nada.</p>{% endif %}
+
+<details class="cartao" {% if not pronto %}open{% endif %}>
+<summary><b>Local:</b> {% if local %}{{ local }}{% elif verif.parcial %}não definido (o local dos bens não será alterado){% else %}escolha onde você está{% endif %}</summary>
+{% if locais %}<form method="get" class="filtros" style="margin-top:.6rem"><label>Locais já cadastrados<select name="local" onchange="this.form.submit()"><option value="">{% if verif.parcial %}— sem local definido —{% else %}—{% endif %}</option>{% for rotulo, salas in grupos_locais %}<optgroup label="{{ rotulo }}">{% for pk, sala in salas %}<option value="{{ pk }}" {% if pk == local.pk %}selected{% endif %}>{{ sala }}</option>{% endfor %}</optgroup>{% endfor %}</select></label></form>{% endif %}
+<form method="post" class="filtros">{% csrf_token %}
+<label>Prédio<input name="predio" list="predios" value="{{ local.predio|default:'' }}" placeholder="ex.: Anexo I"><datalist id="predios">{% for p in predios %}<option value="{{ p }}">{% endfor %}</datalist></label>
+<label>Andar<input name="andar" value="{{ local.andar|default:'' }}" placeholder="ex.: 6º andar"></label>
+<label>Sala<input name="sala" required placeholder="ex.: Sala 629"></label>
+<button class="btn sec">Usar este local</button></form>
+</details>
+
+{% if pronto %}
+<div class="cartao coleta">
+  <form id="f-leitura" autocomplete="off">
+    <label for="numero" class="mudo">Nº da etiqueta (digite, use o leitor ou a câmera)</label>
+    <div class="linha-leitura">
+      <input id="numero" inputmode="numeric" pattern="[0-9]*" autofocus placeholder="nº">
+      <button class="btn" type="submit">Registrar</button>
+      <button class="btn sec" type="button" id="b-camera">Câmera</button>
+    </div>
+    <label class="mudo">Estado observado (opcional, vale para as próximas leituras)
+      <select id="estado"><option value="">não informar</option>{% for v, t in estados %}<option value="{{ v }}">{{ t }}</option>{% endfor %}</select></label>
+    {% if verif.parcial %}
+    <label class="mudo" style="display:block;margin-top:.4rem">Responsável (opcional, vale para as próximas leituras)
+      <input id="responsavel" placeholder="ex.: nome do servidor"></label>
+    {% if local %}<label class="mudo" style="display:block;margin-top:.4rem"><input type="checkbox" id="atualizar-local" checked> Registrar <b>{{ local }}</b> como local dos bens lidos</label>{% endif %}
+    {% endif %}
+  </form>
+  <div id="camera" hidden><video id="video" playsinline muted></video><p class="mudo" id="cam-status">Aponte para o código de barras.</p><button class="btn sec" type="button" id="b-fechar-camera">Fechar câmera</button></div>
+  <div id="pergunta" class="aviso" hidden></div>
+  <div id="erro" class="erro" hidden></div>
+</div>
+
+<details class="cartao"><summary><b>Bem sem etiqueta</b>{% if local %} neste local{% endif %}</summary>
+<form id="f-sem" style="margin-top:.6rem">
+  <div class="campo"><textarea id="sem-desc" rows="2" placeholder="ex.: mesa de madeira, cor bege, 60x90, marca tal"></textarea></div>
+  <div class="campo"><select id="sem-estado"><option value="">estado: não informar</option>{% for v, t in estados %}<option value="{{ v }}">{{ t }}</option>{% endfor %}</select></div>
+  <button class="btn sec">Registrar bem sem etiqueta</button>
+</form>
+<ul id="lista-sem" class="mudo">{% for s in sem_etiqueta_local %}<li>{{ s.descricao }}</li>{% endfor %}</ul>
+</details>
+
+<h2>{% if local %}Leituras neste local{% else %}Suas leituras nesta verificação{% endif %}</h2>
+<div id="leituras"></div>
+<script src="{% static 'inventario/leitor.js' %}"></script>
+{{ recentes|json_script:"dados-recentes" }}
+{{ inventarios_posto|json_script:"dados-inventarios" }}
+<script>
+(function(){
+  const CSRF = "{{ csrf_token }}", LOCAL = "{{ local.pk|default:'' }}", PARCIAL = {{ verif.parcial|yesno:"true,false" }};
+  const URL_LEITURA = "{% url 'api_leitura' verif.pk %}", URL_SEM = "{% url 'api_sem_etiqueta' verif.pk %}";
+  const URL_ACAO = id => "{% url 'api_acao' 0 %}".replace("/0/", "/" + id + "/");
+  const INVS = JSON.parse(document.getElementById("dados-inventarios").textContent);
+  const $ = id => document.getElementById(id);
+  const input = $("numero"), lista = $("leituras");
+
+  async function post(url, dados){
+    const fd = new FormData(); Object.entries(dados).forEach(([k, v]) => fd.append(k, v ?? ""));
+    const r = await fetch(url, {method: "POST", body: fd, headers: {"X-CSRFToken": CSRF}});
+    return r.json();
+  }
+  function erro(msg){ const e = $("erro"); e.textContent = msg || ""; e.hidden = !msg; }
+  function aviso(ok){ if (navigator.vibrate) navigator.vibrate(ok ? 60 : [60, 60, 60]); }
+  function esc(t){ const d = document.createElement("div"); d.textContent = t ?? ""; return d.innerHTML; }
+
+  function cartao(l, novo){
+    let el = document.querySelector(`[data-id="${l.id}"]`);
+    if (!el){ el = document.createElement("div"); el.dataset.id = l.id; }
+    el.className = "leitura " + l.classe + (novo ? " nova" : "");
+    el.innerHTML = `<div><b class="n">${l.numero}</b> <span class="etq ${l.classe}">${esc(l.rotulo)}</span>
+      <span class="mudo">${esc(l.estado)} · ${esc(l.usuario)} ${esc(l.hora)}</span></div>
+      <div>${esc(l.descricao) || '<span class="mudo">(sem bem registrado com este número neste inventário)</span>'}</div>
+      ${PARCIAL && l.descricao ? `<div class="mudo">${l.alteracoes ? 'Alterado: ' + esc(l.alteracoes) : 'Sem alterações · local registrado: ' + esc(l.local_registrado)}</div>` : ''}
+      <div class="acoes-l">
+        ${l.pode_nao_confere ? '<button class="lnk" data-a="nao_confere">não confere</button>' : ''}
+        ${l.pode_outro ? '<button class="lnk" data-a="outro">etiqueta de outro inventário</button>' : ''}
+        <button class="lnk" data-a="desfazer">desfazer</button></div>`;
+    el.querySelectorAll("button[data-a]").forEach(b => b.onclick = () => acao(l, b.dataset.a, el));
+    if (!el.parentNode || novo) lista.prepend(el);
+  }
+
+  async function acao(l, a, el){
+    let dados = {acao: a};
+    if (a === "nao_confere"){
+      const d = prompt(`Nº ${l.numero}: o que foi encontrado com esta etiqueta?`); if (d === null) return;
+      dados.descricao = d;
+    } else if (a === "outro"){
+      const opcoes = INVS.map((i, k) => `${k + 1} – ${i.nome}`).join("\n");
+      const r = prompt(`Nº ${l.numero}: de qual inventário é a etiqueta?\n${opcoes}\n(deixe vazio se não souber)`, "");
+      if (r === null) return;
+      dados.acao = "outro_inventario"; const i = INVS[parseInt(r) - 1]; dados.inventario = i ? i.id : "";
+    } else if (a === "desfazer"){ if (!confirm(`Desfazer a leitura do nº ${l.numero}?`)) return; }
+    const res = await post(URL_ACAO(l.id), dados);
+    if (res.erro) return erro(res.erro);
+    erro(); if (res.removida) el.remove(); else cartao(res.leitura, false);
+  }
+
+  async function ler(numero, decisao){
+    erro(); $("pergunta").hidden = true;
+    const res = await post(URL_LEITURA, {numero, local: LOCAL, estado: $("estado").value, decisao: decisao || "",
+      responsavel: $("responsavel") ? $("responsavel").value : "",
+      atualizar_local: $("atualizar-local") && !$("atualizar-local").checked ? "0" : "1"});
+    if (res.erro){ aviso(false); return erro(res.erro); }
+    if (res.situacao === "ja_lido") return perguntar(numero, res.leitura);
+    aviso(res.leitura.classe === "ok"); cartao(res.leitura, true);
+    input.value = ""; input.focus();
+  }
+
+  function perguntar(numero, ant){
+    aviso(false);
+    const p = $("pergunta");
+    p.innerHTML = `Nº <b>${numero}</b> já foi lido em <b>${esc(ant.local)}</b> (${esc(ant.usuario)}, ${esc(ant.hora)}).<br>
+      <button class="btn" data-d="mesmo">É o mesmo bem (registrar aqui)</button>
+      <button class="btn sec" data-d="outro">É outro item com a mesma etiqueta</button>
+      <button class="lnk" data-d="">cancelar</button>`;
+    p.hidden = false;
+    p.querySelectorAll("button").forEach(b => b.onclick = () => {
+      p.hidden = true; if (b.dataset.d) ler(numero, b.dataset.d); else { input.value = ""; input.focus(); }
+    });
+  }
+
+  $("f-leitura").addEventListener("submit", ev => {
+    ev.preventDefault(); const n = input.value.replace(/\D/g, ""); if (n) ler(n);
+  });
+
+  $("f-sem").addEventListener("submit", async ev => {
+    ev.preventDefault();
+    const res = await post(URL_SEM, {local: LOCAL, descricao: $("sem-desc").value, estado: $("sem-estado").value});
+    if (res.erro) return erro(res.erro);
+    const li = document.createElement("li"); li.textContent = res.descricao; $("lista-sem").prepend(li);
+    $("sem-desc").value = ""; erro();
+  });
+
+  // ---- câmera (componente comum: static/inventario/leitor.js). Postos podem ter etiquetas de outros tipos.
+  const camera = LeitorCamera({video: $("video"), status: $("cam-status"), zxing: {js: "{% static 'inventario/vendor/zxing-wasm-3.1.8-reader.js' %}", wasm: "{% static 'inventario/vendor/zxing-wasm-3.1.8-reader.wasm' %}"},
+    formatos: ["code_128", "code_39", "code_93", "codabar", "ean_13", "ean_8", "itf", "upc_a", "upc_e"],
+    aoLer: n => { input.value = n; ler(n); }});
+  const abrirCamera = () => { $("camera").hidden = false; camera.abrir(); };
+  $("b-camera").onclick = abrirCamera;
+  $("b-fechar-camera").onclick = () => { camera.fechar(); $("camera").hidden = true; input.focus(); };
+
+  JSON.parse(document.getElementById("dados-recentes").textContent).reverse().forEach(l => cartao(l, true));
+  document.querySelectorAll(".leitura.nova").forEach(e => e.classList.remove("nova"));
+})();
+</script>
+{% endif %}
+{% endblock %}

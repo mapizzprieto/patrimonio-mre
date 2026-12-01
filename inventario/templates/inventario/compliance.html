@@ -1,0 +1,18 @@
+{% extends "inventario/base.html" %}{% block titulo %}Cumprimento – inventário físico {{ c.ano }}{% endblock %}
+{% block conteudo %}
+{% include "inventario/_trilha_anual.html" with extra="Cumprimento" %}
+<h1>Inventário físico {{ c.ano }} – cumprimento pelas unidades</h1>
+<p>{{ tot.enviados }} de {{ tot.unidades }} unidades com salas enviaram o relatório; {{ tot.processados }} já processados pela CPAT. <a href="javascript:print()" class="lnk">imprimir</a></p>
+<div class="tabela"><table>
+<tr><th>Unidade</th><th>Situação</th><th>Enviado em</th><th class="num">Salas conferidas</th><th class="num">Encontrados</th><th class="num">Não encontrados</th><th class="num">Sem etiqueta</th><th class="num">Encontrados (%)</th><th class="num">Registros/h</th></tr>
+{% for l in linhas %}<tr>
+<td><b>{{ l.u.sigla }}</b></td>
+<td>{% if l.r %}<a href="{% url 'relatorio_unidade' l.r.pk %}" class="etq sit-{{ l.r.situacao }}">{{ l.r.get_situacao_display }}</a>{% else %}<span class="etq sit-devolvido">Não iniciado</span>{% endif %}</td>
+<td>{{ l.r.enviado_em|date:"d/m/Y"|default:"—" }}</td>
+<td class="num">{% if l.resumo %}{{ l.resumo.conferidas }}/{{ l.n_salas }}{% else %}0/{{ l.n_salas }}{% endif %}</td>
+<td class="num">{{ l.resumo.encontrados|default:"—" }}</td><td class="num">{{ l.resumo.nao_encontrados|default:"—" }}</td><td class="num">{{ l.resumo.sem_etiqueta|default:"—" }}</td>
+<td class="num">{% if l.resumo and l.resumo.encontrados|add:l.resumo.nao_encontrados %}{% widthratio l.resumo.encontrados l.resumo.encontrados|add:l.resumo.nao_encontrados 100 %}{% else %}—{% endif %}</td>
+<td class="num">{{ l.resumo.por_hora|default:"—" }}</td></tr>{% endfor %}
+</table></div>
+<p class="mudo">“Registros/h”: ritmo dos registros feitos pelo inventariante (sem contar os não encontrados deduzidos no envio). Ritmos muito altos podem indicar marcação sem conferência física.</p>
+{% endblock %}

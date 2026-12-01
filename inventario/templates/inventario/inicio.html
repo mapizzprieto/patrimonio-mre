@@ -1,0 +1,56 @@
+{% extends "inventario/base.html" %}{% block titulo %}Postos e inventários{% endblock %}
+{% block conteudo %}
+<h1>Postos e inventários</h1>
+{% load patrimonio %}{% inventarios_anuais user as anuais %}{% for inv_a in anuais %}<p class="aviso">Você é inventariante de unidade(s) do inventário <b>{{ inv_a }}</b>. <a href="{% url 'campanhas' inv_a.pk %}">Ir para o inventário físico anual</a></p>{% endfor %}{% if user|sem_perfil %}<p class="aviso">Seu usuário ainda não tem perfil de acesso: você pode consultar todos os inventários, mas não alterá-los. <a href="{% url 'solicitar_acesso' %}">Solicitar perfil de acesso</a></p>{% endif %}
+{% if postos_sem_chancelaria %}<p class="aviso">Postos sem inventário "Chancelaria": {% for p in postos_sem_chancelaria %}<a href="{% url 'posto' p.pk %}">{{ p }}</a>{% if not forloop.last %}, {% endif %}{% endfor %}.</p>{% endif %}
+{% if meus_inventarios %}<h2>Sob sua responsabilidade</h2>
+{% include "inventario/_tabela_inventarios.html" with inventarios=meus_inventarios mostrar_posto=1 %}{% endif %}
+
+<h2>Buscar bens em todos os postos</h2>
+<form class="filtros" method="get"><label>Bens ativos<input type="search" name="q" value="{{ termo }}" placeholder="descrição ou nome do posto"></label><button class="btn">Buscar</button></form>
+{% if resultados is not None %}
+<div class="tabela"><table><tr><th>Posto</th><th>Inventário</th><th class="num">Nº</th><th>Descrição</th><th>Conta</th></tr>
+{% for v in resultados %}<tr><td>{{ v.numero.inventario.posto }}</td><td>{{ v.numero.inventario.nome }}</td><td class="num">{{ v.numero.numero }}</td><td><a href="{% url 'ficha' v.pk %}">{{ v.descricao|truncatechars:80 }}</a></td><td>{{ v.bem.conta.codigo }}</td></tr>
+{% empty %}<tr><td colspan="5" class="mudo">Nada encontrado.</td></tr>{% endfor %}</table></div>
+{% if resultados|length == 200 %}<p class="mudo">Mostrando os primeiros 200 resultados.</p>{% endif %}
+{% endif %}
+
+<h2>Todos os inventários</h2>
+<form class="filtros" id="f-locais" onsubmit="return false">
+  <label>Continente<select id="sel-continente"><option value="">Todos</option></select></label>
+  <label>País<select id="sel-pais"><option value="">Todos</option></select></label>
+  <label>Cidade<select id="sel-cidade"><option value="">Todas</option></select></label>
+  <label>Posto ou inventário<input type="search" id="filtro-inv" placeholder="ex.: Londres, Residência"></label>
+  <span class="mudo" id="qtd-inv"></span>
+</form>
+<div id="todos">{% include "inventario/_tabela_inventarios.html" with mostrar_posto=1 %}</div>
+<script>
+(function(){
+  const linhas = [...document.querySelectorAll('#todos tr[data-continente]')];
+  const sc = document.getElementById('sel-continente'), sp = document.getElementById('sel-pais'),
+        sd = document.getElementById('sel-cidade'), txt = document.getElementById('filtro-inv');
+  const uniq = arr => [...new Set(arr.filter(Boolean))].sort((a, b) => a.localeCompare(b, 'pt'));
+  function preencher(sel, valores, rotulo){
+    const atual = sel.value;
+    sel.innerHTML = `<option value="">${rotulo}</option>` + valores.map(v => `<option>${v}</option>`).join('');
+    if (valores.includes(atual)) sel.value = atual;
+  }
+  const passa = (l, c, p, d) => (!c || l.dataset.continente === c) && (!p || l.dataset.pais === p) && (!d || l.dataset.cidade === d);
+  function atualizar(){
+    const c = sc.value;
+    preencher(sp, uniq(linhas.filter(l => passa(l, c)).map(l => l.dataset.pais)), 'Todos');
+    preencher(sd, uniq(linhas.filter(l => passa(l, c, sp.value)).map(l => l.dataset.cidade)), 'Todas');
+    const t = txt.value.toLowerCase(); let n = 0;
+    linhas.forEach(l => {
+      const ok = passa(l, c, sp.value, sd.value) && (!t || l.textContent.toLowerCase().includes(t));
+      l.style.display = ok ? '' : 'none'; if (ok) n++;
+    });
+    document.getElementById('qtd-inv').textContent = `${n} inventário(s)`;
+  }
+  preencher(sc, uniq(linhas.map(l => l.dataset.continente)), 'Todos');
+  [sc, sp, sd].forEach(s => s.addEventListener('change', atualizar));
+  txt.addEventListener('input', atualizar);
+  atualizar();
+})();
+</script>
+{% endblock %}

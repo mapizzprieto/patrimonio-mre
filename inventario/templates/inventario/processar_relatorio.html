@@ -1,0 +1,31 @@
+{% extends "inventario/base.html" %}{% block titulo %}Processar – {{ rel.unidade.sigla }} {{ rel.campanha.ano }}{% endblock %}
+{% block conteudo %}
+{% include "inventario/_trilha_anual.html" with extra="Processar" %}
+<h1>Revisar e processar · {{ rel.unidade.sigla }} {{ rel.campanha.ano }}</h1>
+{% if rel.situacao != "enviado" %}<p class="aviso">Este relatório não está aguardando processamento ({{ rel.get_situacao_display|lower }}).</p>{% else %}
+<p class="mudo">Nada é alterado até você confirmar. As regras consideram a data de cada observação, não a ordem de processamento: um relatório coletado antes de outro já processado não desfaz o que o mais recente registrou.</p>
+<form method="get" class="mini"><label style="font-weight:400;display:flex;flex-direction:row;gap:.4rem;align-items:center"><input type="checkbox" name="carga" value="1" {% if carga %}checked{% endif %} onchange="if(!this.checked){this.form.append(Object.assign(document.createElement('input'),{type:'hidden',name:'carga',value:'0'}))};this.form.submit()"> Quando o bem foi encontrado em outra sala, passar a carga para a unidade da sala (exceto responsabilidade individual)</label></form>
+<form method="post">{% csrf_token %}<input type="hidden" name="carga" value="{% if carga %}1{% else %}0{% endif %}">
+{% for chave, titulo, explicacao, itens in secoes %}{% if itens %}
+<details class="cartao" {% if chave in "atualizar nao_localizar dois_lugares nao_confere" %}open{% endif %}><summary><b>{{ titulo }} ({{ itens|length }})</b></summary>
+<p class="mudo">{{ explicacao }}</p>
+<div class="tabela"><table>
+<tr>{% if chave == "dois_lugares" or chave == "nao_confere" %}<th>Aplicar</th>{% endif %}<th>Sala</th><th class="num">Nº</th><th>Bem / item</th><th>Detalhe</th></tr>
+{% for o, det in itens|slice:":300" %}<tr>
+{% if chave == "dois_lugares" or chave == "nao_confere" %}<td><input type="checkbox" name="aplicar" value="{{ o.pk }}"></td>{% endif %}
+<td>{{ o.local }}</td><td class="num">{% if o.vinculo %}<a href="{% url 'ficha' o.vinculo.pk %}" target="_blank">{{ o.numero }}</a>{% else %}{{ o.numero|default:"—" }}{% endif %}</td>
+<td>{% if o.vinculo %}{{ o.vinculo.descricao|truncatechars:60 }}{% else %}{{ o.descricao|truncatechars:60 }}{% endif %}</td>
+<td>{% if chave == "atualizar" %}{% for campo, de, para in det %}{{ campo }}: {{ de|default:"—" }} → <b>{{ para|default:"—" }}</b>{% if not forloop.last %}; {% endif %}{% endfor %}
+{% elif chave == "nao_localizar" %}registrado aqui{% if det %}; <b>encontrado em</b> {% for x in det %}{{ x.local }} ({{ x.relatorio.unidade.sigla }}, {{ x.momento|date:"d/m" }}){% if not forloop.last %}, {% endif %}{% endfor %}{% endif %}
+{% elif chave == "dois_lugares" %}também em {% for x in det %}{{ x.local }} ({{ x.relatorio.unidade.sigla }}, {{ x.momento|date:"d/m" }}){% if not forloop.last %}, {% endif %}{% endfor %}; aqui em {{ o.momento|date:"d/m" }}
+{% elif chave == "nao_confere" %}{{ o.descricao|default:"sem observação" }}
+{% elif chave == "sem_cadastro" %}número {{ det }}{% if o.descricao %}: {{ o.descricao }}{% endif %}
+{% elif chave == "sem_etiqueta" %}{% if det %}possíveis: {% for x in det %}<a href="{% url 'ficha' x.pk %}" target="_blank">{{ x.numero.numero }}</a> ({{ x.descricao|truncatechars:30 }}){% if not forloop.last %}, {% endif %}{% endfor %}{% else %}nenhum bem não localizado parecido{% endif %}
+{% elif chave == "antigas" %}observação aplicada mais recente{% if det %}: {{ det }}{% endif %}
+{% else %}{{ det|default:"" }}{% endif %}</td></tr>{% endfor %}
+{% if itens|length > 300 %}<tr><td colspan="5" class="mudo">… e mais {{ itens|length|add:"-300" }}.</td></tr>{% endif %}
+</table></div></details>{% endif %}{% endfor %}
+<div class="acoes"><button class="btn" onclick="return confirm('Processar o relatório agora? As alterações ficam registradas no histórico de cada bem.')">Processar relatório</button>
+<a class="btn sec" href="{% url 'relatorio_unidade' rel.pk %}">Voltar</a></div>
+</form>{% endif %}
+{% endblock %}

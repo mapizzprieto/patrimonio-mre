@@ -1,0 +1,41 @@
+{% extends "inventario/base.html" %}{% block titulo %}Inventário físico anual – {{ inv }}{% endblock %}
+{% block conteudo %}
+{% include "inventario/_trilha.html" with extra="Inventário físico anual" %}
+<h1>Inventário físico anual das unidades</h1>
+<nav class="abas"><a href="{% url 'unidades' inv.pk %}">Unidades</a><a href="{% url 'unidades' inv.pk %}?aba=depara">Carga inicial (de-para da planilha)</a><a class="ativa" href="?">Inventário físico anual</a></nav>
+
+{% if minhas %}<div class="cartao"><h2 style="margin-top:0">Minhas unidades</h2>
+{% if not atual %}<p class="mudo">Nenhuma campanha aberta pela CPAT no momento.</p>{% else %}
+<table><tr><th>Unidade</th><th>Método</th><th>Situação {{ atual.ano }}</th><th></th></tr>
+{% for u in minhas %}<tr><td><b>{{ u.sigla }}</b> – {{ u.nome }}</td><td>{{ u.get_metodo_display }}</td>
+<td>{% if u.rel %}{{ u.rel.get_situacao_display }}{% if u.rel.situacao == "devolvido" %}: <i>{{ u.rel.devolucao }}</i>{% endif %}{% else %}Não iniciado{% endif %}</td>
+<td>{% if not u.rel %}<form method="post" action="{% url 'iniciar_relatorio' atual.pk u.pk %}">{% csrf_token %}<button class="btn">Iniciar</button></form>
+{% elif u.rel.editavel %}<a class="btn" href="{% url 'coleta_unidade' u.rel.pk %}">Continuar</a>{% else %}<a class="btn sec" href="{% url 'relatorio_unidade' u.rel.pk %}">Ver relatório</a>{% endif %}</td></tr>{% endfor %}
+</table>{% endif %}</div>{% endif %}
+
+<div class="cartao"><b>Antes da campanha</b>
+<ul class="pendencias">
+<li>{% if pend.locais_sem_unidade %}<a href="{% url 'locais' inv.pk %}?sem_unidade=1">{{ pend.locais_sem_unidade }} salas sem unidade responsável</a> — os bens delas não entram no inventário de nenhuma unidade{% else %}Todas as salas têm unidade responsável{% endif %}</li>
+<li>{% if pend.bens_sem_local %}<a href="{% url 'inventario' inv.pk %}?local=nenhum">{{ pend.bens_sem_local }} bens ativos sem local</a> — referência para a CPAT; não constam de nenhuma sala{% else %}Todos os bens ativos têm local{% endif %}</li>
+<li>{% if pend.bens_sem_unidade %}<a href="{% url 'inventario' inv.pk %}?unidade=nenhuma">{{ pend.bens_sem_unidade }} bens ativos sem unidade responsável</a>{% else %}Todos os bens ativos têm unidade responsável{% endif %}</li>
+</ul></div>
+
+{% if cpat %}<div class="acoes">
+{% if atual %}<span>Campanha aberta: <b>{{ atual.ano }}</b> — {{ contagem.nao_iniciado }} unidades com salas sem relatório · {{ contagem.andamento }} em andamento · {{ contagem.devolvido }} devolvidas · {{ contagem.enviado }} aguardando processamento · {{ contagem.processado }} processadas</span>
+<a class="btn sec" href="{% url 'compliance' atual.pk %}">Relatório de cumprimento {{ atual.ano }}</a>
+<form method="post" class="inline" onsubmit="return confirm('Encerrar a campanha {{ atual.ano }}? Unidades não poderão mais iniciar ou enviar relatórios.')">{% csrf_token %}<input type="hidden" name="acao" value="encerrar"><input type="hidden" name="campanha" value="{{ atual.pk }}"><button class="btn sec">Encerrar campanha</button></form>
+{% else %}<form method="post" class="inline">{% csrf_token %}<input type="hidden" name="acao" value="abrir"><label>Abrir campanha do ano <input name="ano" type="number" value="{{ ano_sugerido }}" style="width:6rem"></label> <button class="btn">Abrir</button></form>{% endif %}
+</div>{% endif %}
+
+<div class="tabela"><table>
+<tr><th>Unidade</th><th class="num">Salas</th><th class="num">Bens nas salas</th><th>Método</th>{% for c in camps %}<th>{{ c.ano }}{% if not c.encerrada_em %} <span class="mudo">(aberta)</span>{% else %} · <a href="{% url 'compliance' c.pk %}">cumprimento</a>{% endif %}</th>{% endfor %}</tr>
+{% for l in linhas %}<tr>
+<td><b>{{ l.u.sigla }}</b> <span class="mudo">{{ l.u.nome|truncatechars:45 }}</span></td>
+<td class="num">{% if l.u.n_salas %}<a href="{% url 'locais' inv.pk %}?unidade={{ l.u.pk }}">{{ l.u.n_salas }}</a>{% else %}0{% endif %}</td>
+<td class="num">{{ l.u.n_bens }}</td>
+<td>{% if cpat %}<form method="post" class="inline">{% csrf_token %}<input type="hidden" name="acao" value="metodo"><input type="hidden" name="unidade" value="{{ l.u.pk }}"><select name="metodo" onchange="this.form.submit()">{% for v, r in metodos %}<option value="{{ v }}" {% if v == l.u.metodo %}selected{% endif %}>{% if v == "cega" %}sem lista{% else %}com lista{% endif %}</option>{% endfor %}</select></form>{% else %}{% if l.u.metodo == "cega" %}sem lista{% else %}com lista{% endif %}{% endif %}</td>
+{% for r in l.anos %}<td>{% if r %}<a href="{% url 'relatorio_unidade' r.pk %}" class="etq sit-{{ r.situacao }}">{{ r.get_situacao_display }}</a>{% if r.enviado_em %} <span class="mudo">{{ r.enviado_em|date:"d/m" }}</span>{% endif %}{% else %}<span class="mudo">—</span>{% endif %}</td>{% endfor %}
+</tr>{% empty %}<tr><td colspan="9" class="mudo">Nenhuma unidade ativa.</td></tr>{% endfor %}
+</table></div>
+<p class="mudo">O método vale para relatórios iniciados depois da mudança. “Sem lista”: o inventariante digita os números do que encontra. “Com lista”: vê os bens registrados em cada sala e marca encontrado ou não.</p>
+{% endblock %}

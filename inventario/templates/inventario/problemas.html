@@ -1,0 +1,34 @@
+{% extends "inventario/base.html" %}{% block titulo %}Problemas – {{ inv }}{% endblock %}
+{% block conteudo %}
+{% include "inventario/_trilha.html" with extra="Problemas" %}
+<h1>Problemas do inventário</h1>
+<p class="mudo">Verificações calculadas sobre os dados atuais. À medida que os bens são corrigidos, os números diminuem.</p>
+{% if not problemas %}<p class="aviso">Nenhum problema encontrado.</p>{% endif %}
+<div class="resumo-problemas">{% for p in problemas %}<a href="#{{ p.chave }}" class="prob pr-{{ p.gravidade }}"><span class="g">{{ p.rotulo_gravidade }}</span> {{ p.titulo }} <b>{{ p.total }}</b></a>{% endfor %}</div>
+
+{% for p in problemas %}
+<div class="cartao prob-cartao pr-{{ p.gravidade }}" id="{{ p.chave }}">
+  <h2 style="margin-top:0"><span class="etq g-{{ p.gravidade }}">{{ p.rotulo_gravidade }}</span> {{ p.titulo }} <span class="mudo">({{ p.total }})</span></h2>
+  <p>{{ p.explicacao }}</p>
+  {% if p.acao %}<p><b>O que fazer:</b> {{ p.acao }}</p>{% endif %}
+  {% if p.vinculos is not None %}
+    <div class="tabela"><table><tr><th class="num">Nº</th><th>Descrição</th><th>Incorporação</th><th>Baixa</th></tr>
+    {% for v in p.exemplos %}<tr><td class="num"><a href="{% url 'ficha' v.pk %}">{{ v.numero.numero }}</a></td><td>{{ v.descricao|truncatechars:80 }}</td><td>{{ v.data_incorporacao|date:"d/m/Y" }}</td><td>{{ v.data_baixa|date:"d/m/Y"|default:"—" }}</td></tr>{% endfor %}
+    </table></div>
+    <div class="acoes" style="margin-top:.5rem">
+      <a class="btn sec" href="{% url 'inventario' inv.pk %}?situacao=todos&problema={{ p.chave }}">Ver os {{ p.total }} na lista do inventário</a>
+      {% if p.link == "locais" %}<a class="btn sec" href="{% url 'locais' inv.pk %}">Ir para Locais (de-para)</a>{% elif p.link == "unidades" %}<a class="btn sec" href="{% url 'unidades' inv.pk %}?aba=depara">Ir para Unidades (carga inicial)</a>{% endif %}
+    </div>
+  {% endif %}
+  {% if p.faixas %}
+    <details><summary>{{ p.faixas|length }} faixa(s) de números ausentes</summary>
+    <div class="tabela"><table><tr><th>Faixa</th><th class="num">Números</th>{% if pode_operar %}<th></th>{% endif %}</tr>
+    {% for ini, fim, qtd in p.faixas %}<tr><td>{% if ini == fim %}{{ ini }}{% else %}{{ ini }}–{{ fim }}{% endif %}</td><td class="num">{{ qtd }}</td>
+    {% if pode_operar %}<td><form method="post" class="mini">{% csrf_token %}<input type="hidden" name="acao" value="registrar_vagos"><input type="hidden" name="inicio" value="{{ ini }}"><input type="hidden" name="fim" value="{{ fim }}"><input name="observacao" placeholder="motivo (opcional)"><button class="btn sec">Registrar como vago{% if ini != fim %}s{% endif %}</button></form></td>{% endif %}</tr>{% endfor %}
+    </table></div>
+    {% for d in p.detalhes %}<p class="mudo">{{ d }}</p>{% endfor %}
+    </details>
+  {% endif %}
+</div>
+{% endfor %}
+{% endblock %}
