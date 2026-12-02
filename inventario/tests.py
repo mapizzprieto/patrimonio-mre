@@ -917,3 +917,15 @@ class CampanhaTests(Base):
         self.assertTrue(r["desfeita"])
         self.client.force_login(self.iw)
         self.assertEqual(self.client.post(url, {"acao": "consultar", "sala": self.x.pk, "numero": "1"}).status_code, 403)
+
+    def test_verificacao_parcial_na_sere_leva_a_carga_e_limpa_nao_localizado(self):
+        from . import verificacao as vf
+        self.a.nao_localizado_desde = date(2026, 3, 1)
+        self.a.save()
+        ver = vf.abrir(inventario=self.sere, usuario=self.cpat, tipo="parcial")
+        _, leit = vf.registrar_leitura(verificacao=ver, local=self.v, numero=self.a.numero.numero, usuario=self.cpat)
+        self.refresh(self.a)
+        self.assertEqual((self.a.local, self.a.unidade, self.a.nao_localizado_desde), (self.v, self.w, None))
+        vf.desfazer_leitura(leit)
+        self.refresh(self.a)
+        self.assertEqual((self.a.local, self.a.unidade, self.a.nao_localizado_desde), (self.x, self.y, date(2026, 3, 1)))

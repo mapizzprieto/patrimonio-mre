@@ -80,7 +80,7 @@ def _aplicar_parcial(leitura, *, local, estado, responsavel):
     necessidade de comunicação). Guarda o antes/depois na leitura para permitir desfazer."""
     if leitura.vinculo_id is None or leitura.resultado != R.ATIVO or leitura.duplicata_de_id:
         return
-    v = Vinculo.objects.select_for_update().get(pk=leitura.vinculo_id)
+    v = Vinculo.objects.select_for_update().select_related("numero__inventario").get(pk=leitura.vinculo_id)
     alt = dict(leitura.alteracoes or {})
     novos = {"local_id": local.pk if local else None, "estado": estado, "responsavel": (responsavel or "").strip()}
     rotulo = {"local_id": lambda x: str(Local.objects.get(pk=x)) if x else "—", "estado": lambda x: dict(Vinculo.Estado.choices).get(x, "—"),
@@ -93,6 +93,23 @@ def _aplicar_parcial(leitura, *, local, estado, responsavel):
         alt[campo] = {"antes": antes, "depois": valor, "antes_txt": rotulo[campo](antes), "depois_txt": rotulo[campo](valor)}
         setattr(v, campo, valor)
         mudou.append(campo)
+    if "local_id" in mudou and v.numero.inventario.usa_unidades:
+        # SERE: a carga acompanha a sala (salvo responsabilidade individual), como no inventário anual
+        from .unidades import carga_sugerida
+        nova = carga_sugerida(v, v.local)
+        if nova != v.unidade_id:
+            from .models import Unidade
+            antes = alt["unidade_id"]["antes"] if "unidade_id" in alt else v.unidade_id
+            sig = lambda x: Unidade.objects.get(pk=x).sigla if x else "—"
+            alt["unidade_id"] = {"antes": antes, "depois": nova, "antes_txt": sig(antes), "depois_txt": sig(nova)}
+            v.unidade_id = nova
+            mudou.append("unidade_id")
+    if v.nao_localizado_desde:  # foi visto: deixa de estar "não localizado"
+        antes = v.nao_localizado_desde.isoformat()
+        alt["nao_localizado_desde"] = {"antes": antes, "depois": None, "antes_txt": f"não localizado desde {v.nao_localizado_desde:%d/%m/%Y}",
+                                       "depois_txt": "localizado"}
+        v.nao_localizado_desde = None
+        mudou.append("nao_localizado_desde")
     if mudou:
         v._change_reason = f"Verificação parcial de {leitura.verificacao.aberta_em:%d/%m/%Y}"
         v.save()
@@ -107,7 +124,11 @@ def _reverter_parcial(leitura):
     v = Vinculo.objects.select_for_update().get(pk=leitura.vinculo_id)
     for campo, a in leitura.alteracoes.items():
         if getattr(v, campo) == a["depois"]:
-            setattr(v, campo, a["antes"])
+            antes = a["antes"]
+            if campo == "nao_localizado_desde" and antes:
+                from datetime import date
+                antes = date.fromisoformat(antes)
+            setattr(v, campo, antes)
     v._change_reason = "Leitura de verificação parcial desfeita"
     v.save()
     leitura.alteracoes = None
