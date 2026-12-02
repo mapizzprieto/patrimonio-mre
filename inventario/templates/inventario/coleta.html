@@ -1,7 +1,9 @@
 {% extends "inventario/base.html" %}{% load static %}{% block titulo %}Coleta – {{ inv }}{% endblock %}
 {% block conteudo %}
 {% include "inventario/_trilha.html" with extra="Coleta" %}
-<h1>{% if verif.parcial %}Verificação parcial{% else %}Coleta{% endif %} <a class="lnk" href="{% url 'verificacao' verif.pk %}">{% if verif.parcial %}ver verificados e ocorrências{% else %}ver listas{% endif %}</a></h1>
+<h1>{% if verif.parcial %}Verificação parcial{% else %}Coleta{% endif %}</h1>
+<p class="acoes"><a class="btn sec" href="{% url 'verificacao' verif.pk %}">{% if verif.parcial %}Ver verificados e ocorrências{% else %}Ver listas{% endif %}</a>
+<a class="btn sec" href="{% url 'verificacao_encerrar' verif.pk %}">{% if verif.parcial %}Concluir verificação…{% else %}Encerrar e gerar relatório…{% endif %}</a></p>
 {% if verif.parcial %}<p class="mudo">Cada leitura corrige na hora o estado, o local e o responsável do bem, conforme os campos abaixo. Campos em branco não alteram nada.</p>{% endif %}
 
 <details class="cartao" {% if not pronto %}open{% endif %}>
