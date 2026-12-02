@@ -56,7 +56,15 @@ Inventário → *Verificações*. Dois tipos:
 - **Encerramento**: congela as listas e gera o relatório em PDF com campos de assinatura (chefe do posto; em inventário que não é de residência, também chefe da administração e gestor patrimonial — nomes das funções registradas no posto).
 - **Aplicar resultados**: atualiza local e estado dos bens encontrados, com registro no histórico.
 
-Leitura por câmera: usa o leitor nativo do navegador quando existe; senão a biblioteca ZXing (Apache 2.0), servida pelo próprio sistema.
+Leitura por câmera (`static/inventario/leitor.js`, comum às coletas): leitor nativo do navegador quando existe; senão o zxing-cpp compilado para WebAssembly (zxing-wasm, MIT; zxing-cpp, Apache 2.0), servido pelo próprio sistema. Etiquetas do MRE: Code 128, só o número.
+
+## SERE: unidades e inventário físico anual
+
+Só em inventários marcados como "usa unidades" (hoje, SERE – Inventário Geral). Regras e decisões detalhadas no documento do projeto "unidades-e-inventario-anual-sere".
+
+- **Unidades** (194, carregadas de `inventario/dados/unidades_sere.csv`): cadastro em árvore; carga inicial por de-para do texto da planilha → sigla; unidade de cada sala (Locais).
+- **Bem**: unidade responsável (carga), responsabilidade individual, "não localizado".
+- **Inventário físico anual**: a CPAT abre a campanha; cada unidade (perfil inventariante) confere as suas salas, sem lista ou com lista (método escolhido pela CPAT por unidade), e envia o relatório; a CPAT devolve ou processa. Regras de colisão em `inventario/campanha.py`.
 
 ## Administração (CPAT)
 
@@ -77,8 +85,7 @@ python manage.py createsuperuser
 python manage.py runserver
 ```
 
-O `db.sqlite3` incluído já contém CG Londres / Chancelaria e E Londres / Residência.
-Importar outra planilha:
+O banco não faz parte do repositório: os dados ficam no servidor. Importar uma planilha:
 
 ```
 python manage.py importar_planilha arquivo.xlsx --posto "CG Londres" --inventario Chancelaria
@@ -86,29 +93,24 @@ python manage.py importar_planilha arquivo.xlsx --posto "CG Londres" --inventari
 
 Relatórios de ocorrências em `relatorios/` (.md e .csv). As colunas são localizadas pelo nome do cabeçalho; "Grupo antigo", "Código SIADS", "Descrição SIADS" e "Unidade responsável" são opcionais.
 
-SERE: `python manage.py importar_planilha Inventario_SERE.xlsx --posto SERE --inventario SERE --sem-chancelaria`
+Substituir os bens de um inventário por uma planilha nova (mantém locais e de-para): `python manage.py substituir_inventario arquivo.xlsx --posto SERE --inventario "Inventário Geral"`
 
 Testes: `python manage.py test inventario`
 
-## Hospedagem no PythonAnywhere (conta gratuita)
+## Servidor (PythonAnywhere)
 
-Passos gerais, a conferir na hora (o serviço muda condições):
+Os dados do servidor são a referência: atualizações trazem só código e migrações; nunca substituir o `db.sqlite3` de lá.
 
-1. Criar conta "Beginner" em pythonanywhere.com.
-2. Em *Files*, enviar o zip; num console *Bash*: `unzip sistema.zip -d sistema`.
-3. `mkvirtualenv patrimonio --python=python3.13` (ou a versão disponível) e `pip install -r sistema/requirements.txt`.
-4. *Web* → *Add a new web app* → *Manual configuration* → mesma versão do Python. Apontar *Virtualenv* para o criado.
-5. No arquivo WSGI indicado na página, deixar só:
-   ```python
-   import os, sys
-   sys.path.insert(0, "/home/SEU_USUARIO/sistema")
-   sys.path.insert(0, "/home/SEU_USUARIO/.virtualenvs/patrimonio/lib/python3.13/site-packages")
-   os.environ["DJANGO_SETTINGS_MODULE"] = "config.settings"
-   os.environ["DJANGO_ALLOWED_HOSTS"] = "SEU_USUARIO.pythonanywhere.com"
-   os.environ["DJANGO_DEBUG"] = "0"
-   os.environ["DJANGO_SECRET_KEY"] = "uma-frase-longa-e-aleatoria"
-   from django.core.wsgi import get_wsgi_application
-   application = get_wsgi_application()
-   ```
-6. No console: `cd sistema && python manage.py collectstatic --noinput && python manage.py createsuperuser`.
-7. *Web* → *Reload*. (Os arquivos estáticos são servidos pelo WhiteNoise; não é preciso mapear */static/*.)
+Atualizar (console Bash):
+
+```
+workon patrimonio
+cd ~/sistema && git pull && pip install -r requirements.txt && python manage.py migrate && python manage.py collectstatic --noinput
+```
+
+Depois, *Web* → *Reload*.
+
+Cópia de segurança: `python manage.py exportar_banco` (gera `~/backups/patrimonio-AAAAMMDD-HHMM.zip`, mantém as 3 últimas; baixar pela aba *Files*).
+Compactar o banco: `python manage.py compactar_banco`.
+
+O arquivo WSGI do PythonAnywhere define `DJANGO_ALLOWED_HOSTS`, `DJANGO_DEBUG=0` e `DJANGO_SECRET_KEY` (a chave não fica no repositório) e acrescenta ao `sys.path` a pasta do sistema e o `site-packages` do virtualenv. Arquivos estáticos: WhiteNoise.
