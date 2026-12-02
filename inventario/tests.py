@@ -942,3 +942,12 @@ class GrafiaLocalTests(Base):
         l2 = criar_local(inv, "Anexo I", "6o andar", "Sala 627")
         self.assertEqual((l2.andar, l2.sala), ("6º andar", "Sala 627"))
         self.assertEqual(inv.locais.count(), 2)
+
+
+class TermosBuscaTests(TestCase):
+    def test_aspas_formam_expressao(self):
+        from .views import termos_busca
+        self.assertEqual(termos_busca('"Fayga Ostrower" gravura'), ["Fayga Ostrower", "gravura"])
+        self.assertEqual(termos_busca("“Fayga Ostrower”"), ["Fayga Ostrower"])
+        self.assertEqual(termos_busca('Fayga "Ostrower'), ["Fayga", "Ostrower"])
+        self.assertEqual(termos_busca('  ""  '), [])

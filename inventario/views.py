@@ -60,6 +60,15 @@ def _operacao(request, *, titulo, form, botao, voltar, contexto=None, resumo=Non
         "resumo": resumo, "resumo_titulo": resumo_titulo, "confirmar": confirmar, "hidden": hidden or []})
 
 
+def termos_busca(texto):
+    """Divide a busca em termos. Trechos entre aspas valem como expressão exata
+    ("Fayga Ostrower"); aspas soltas são ignoradas."""
+    import re
+    texto = texto.replace("\u201c", '"').replace("\u201d", '"')
+    termos = [a or b for a, b in re.findall(r'"([^"]+)"|(\S+)', texto)]
+    return [t.strip().strip('"') for t in termos if t.strip().strip('"')]
+
+
 def filtrar_vinculos(inv, params):
     """Filtros da lista do inventário. Usado também para 'baixar todos os resultados do filtro'."""
     qs = Vinculo.objects.filter(numero__inventario=inv).select_related("numero", "bem__conta", "local", "unidade")
@@ -74,7 +83,7 @@ def filtrar_vinculos(inv, params):
     termo = (params.get("q") or "").strip()
     if termo:
         busca = Q()
-        for palavra in termo.split():
+        for palavra in termos_busca(termo):
             busca &= (Q(descricao__icontains=palavra) | Q(localizacao__icontains=palavra)
                       | Q(local__predio__icontains=palavra) | Q(local__sala__icontains=palavra)
                       | Q(observacoes__icontains=palavra) | Q(responsavel__icontains=palavra)
@@ -141,7 +150,7 @@ def inicio(request):
     if termo:
         qs = Vinculo.objects.select_related("numero__inventario__posto", "bem__conta")
         busca = Q()
-        for palavra in termo.split():
+        for palavra in termos_busca(termo):
             busca &= Q(descricao__icontains=palavra) | Q(numero__inventario__posto__nome__icontains=palavra)
         resultados = qs.filter(busca).filter(q_ativo()).order_by("numero__inventario__posto__nome",
                                                                    "numero__inventario__nome", "numero__numero")[:200]
