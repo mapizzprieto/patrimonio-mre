@@ -1,0 +1,65 @@
+{% extends "admin/base.html" %}{% load static %}
+
+{% block title %}{% if subtitle %}{{ subtitle }} | {% endif %}{{ title }} | Administração · Patrimônio do MRE{% endblock %}
+
+{% block dark-mode-vars %}
+<script>
+/* o tema e o tamanho do texto seguem o que o usuário escolheu no sistema */
+try{var t=localStorage.getItem("tema"),f=localStorage.getItem("fonte");
+localStorage.setItem("theme",t==="escuro"?"dark":"light");
+if(f)document.documentElement.dataset.fonte=f}catch(e){}
+</script>
+{{ block.super }}
+{% endblock %}
+
+{% block extrastyle %}{{ block.super }}
+<style>
+:root,html[data-theme=light]{
+  --primary:#1a5fd0;--secondary:#0f2744;--accent:#fff;--primary-fg:#fff;
+  --body-fg:#1c2533;--body-bg:#fff;--body-quiet-color:#6b7686;--body-medium-color:#3b4656;--body-loud-color:#0f2744;
+  --header-color:#dbe4f0;--header-branding-color:#fff;--header-bg:#0f2744;--header-link-color:#fff;
+  --breadcrumbs-fg:#6b7686;--breadcrumbs-link-fg:#1a5fd0;--breadcrumbs-bg:#fff;
+  --link-fg:#1a5fd0;--link-hover-color:#0f2744;--link-selected-fg:#0f2744;
+  --hairline-color:#e1e6ee;--border-color:#d5dbe5;
+  --darkened-bg:#f3f5f8;--selected-bg:#e8f0fe;--selected-row:#e8f0fe;
+  --button-bg:#1a5fd0;--button-hover-bg:#174fae;--default-button-bg:#1a5fd0;--default-button-hover-bg:#174fae;
+  --object-tools-bg:#1a5fd0;--object-tools-hover-bg:#174fae;
+  --font-family-primary:Inter,Roboto,"Segoe UI",system-ui,-apple-system,sans-serif;
+}
+html[data-theme=dark]{
+  --primary:#7aa7ff;--secondary:#0b1a2e;--primary-fg:#0b1a2e;
+  --body-fg:#e5eaf2;--body-bg:#18212f;--body-quiet-color:#9aa7b8;--body-medium-color:#c5cfdc;--body-loud-color:#fff;
+  --header-bg:#0b1a2e;--breadcrumbs-bg:#18212f;--breadcrumbs-fg:#9aa7b8;--breadcrumbs-link-fg:#7aa7ff;
+  --link-fg:#7aa7ff;--link-hover-color:#b5ccff;--link-selected-fg:#b5ccff;
+  --hairline-color:#2c3a4f;--border-color:#2c3a4f;--darkened-bg:#111824;--selected-bg:#1c2b45;--selected-row:#1c2b45;
+  --button-fg:#0b1a2e;--button-bg:#7aa7ff;--button-hover-bg:#a3c1ff;--default-button-bg:#7aa7ff;--default-button-hover-bg:#a3c1ff;
+  --object-tools-fg:#0b1a2e;--object-tools-bg:#7aa7ff;--object-tools-hover-bg:#a3c1ff;
+}
+html[data-fonte=grande]{font-size:118%}
+body{background:var(--darkened-bg)}
+#header{padding:10px 24px;align-items:center}
+#branding{display:flex;align-items:center;gap:14px}
+#branding #site-name{font-size:1.05rem;font-weight:600}
+#branding #site-name a{color:#fff}
+#branding #site-name small{display:block;font-size:.72rem;font-weight:400;color:#9fb1c9}
+a.voltar-sistema{display:inline-flex;align-items:center;gap:6px;background:#1a5fd0;color:#fff !important;border-radius:8px;padding:7px 12px;font-size:.85rem;font-weight:500;text-decoration:none}
+a.voltar-sistema:hover{filter:brightness(1.1)}
+a.voltar-sistema svg{width:18px;height:18px;fill:currentColor}
+div.breadcrumbs{border-bottom:1px solid var(--hairline-color);padding:10px 24px}
+#content{padding:20px 24px}
+#content h1{color:var(--primary);font-weight:600}
+.module,#changelist .changelist-form-container,.inline-group{border-radius:10px}
+.module h2,.module caption,.inline-group h2{background:var(--secondary);border-radius:0}
+html[data-theme=dark] .module h2,html[data-theme=dark] .module caption{background:#16294a;color:#e5eaf2}
+.button,input[type=submit],input[type=button],.submit-row input,a.button{border-radius:8px}
+/* o tema é escolhido no sistema, não aqui */
+.theme-toggle{display:none !important}
+</style>
+{% endblock %}
+
+{% block branding %}
+<a class="voltar-sistema" href="{% url 'inicio' %}" title="Voltar ao sistema"><svg viewBox="0 -960 960 960"><path d="m313-440 224 224-57 56-320-320 320-320 57 56-224 224h487v80H313Z"/></svg> Voltar ao Patrimônio</a>
+<div id="site-name"><a href="{% url 'admin:index' %}">Administração<small>Patrimônio do MRE</small></a></div>
+{% endblock %}
+
+{% block nav-global %}{% endblock %}
