@@ -1,1 +1,1 @@
-<div class="trilha">{% if inv %}<a href="{% url 'posto' inv.posto.pk %}">{{ inv.posto }}</a> › <a href="{% url 'inventario' inv.pk %}">{{ inv.nome }}</a>{% endif %}{% if extra %} › {{ extra }}{% endif %}</div>
+<div class="trilha"><a href="{% url 'inicio' %}">Início</a>{% if inv or extra %} › {% endif %}{% if inv %}<a href="{% url 'posto' inv.posto.pk %}">{{ inv.posto }}</a> › <a href="{% url 'inventario' inv.pk %}">{{ inv.nome }}</a>{% endif %}{% if extra %} › {{ extra }}{% endif %}</div>

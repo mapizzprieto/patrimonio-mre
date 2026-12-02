@@ -173,6 +173,27 @@ def inventario(request, pk):
     })
 
 
+def _mudanca_legivel(c):
+    """'local: «28» → «41»' vira 'Local: Anexo II · 3º andar · 322 → Anexo I · 6º andar · 627'."""
+    campo = Vinculo._meta.get_field(c.field)
+    nome = str(campo.verbose_name).capitalize()
+
+    def valor(x):
+        if x in (None, ""):
+            return "—"
+        if campo.is_relation:
+            obj = campo.related_model.objects.filter(pk=x).first()
+            return str(obj) if obj else f"(nº {x}, excluído)"
+        if campo.choices:
+            return dict(campo.flatchoices).get(x, x)
+        if isinstance(x, bool):
+            return "sim" if x else "não"
+        if hasattr(x, "strftime"):
+            return x.strftime("%d/%m/%Y")
+        return str(x)
+    return f"{nome}: {valor(c.old)} → {valor(c.new)}"
+
+
 @login_required
 def ficha(request, pk):
     v = _vinculo(request, pk, operar=False)
@@ -184,7 +205,8 @@ def ficha(request, pk):
             alteracoes.append((novo, ["registro criado"]))
         else:
             d = novo.diff_against(antigo)
-            alteracoes.append((novo, [f"{c.field}: «{c.old}» → «{c.new}»" for c in d.changes]))
+            alteracoes.append((novo, [_mudanca_legivel(c) for c in d.changes
+                                      if c.field not in ("ultima_observacao_em", "ultima_observacao_relatorio")]))
     return render(request, "inventario/ficha.html", {
         "v": v, "inv": v.numero.inventario, "trajetoria": trajetoria, "alteracoes": alteracoes,
         "situacao": v.situacao(), "valor": moeda(v.valor_inicial, v.numero.inventario.moeda),

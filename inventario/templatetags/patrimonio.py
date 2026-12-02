@@ -47,3 +47,26 @@ def inventarios_anuais(user):
     if p is None or eh_cpat(user):
         return []
     return list(Inventario.objects.filter(unidades__inventariantes=p).distinct())
+
+
+@register.simple_tag
+def inventarios_com_unidades():
+    from ..models import Inventario
+    return list(Inventario.objects.filter(usa_unidades=True).select_related("posto"))
+
+
+@register.filter
+def iniciais(user):
+    nome = (user.get_full_name() or user.username).replace(".", " ").split()
+    return ((nome[0][0] + (nome[-1][0] if len(nome) > 1 else "")) if nome else "?").upper()
+
+
+@register.filter
+def perfil_rotulo(user):
+    from ..acesso import perfil
+    if eh_cpat(user):
+        return "CPAT"
+    p = perfil(user)
+    if p is None:
+        return "consulta"
+    return "inventariante" if p.tipo == "inventariante" else "operador"

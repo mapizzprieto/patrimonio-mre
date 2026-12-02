@@ -1,24 +1,63 @@
 {% load static patrimonio %}<!DOCTYPE html>
 <html lang="pt-br"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{% block titulo %}Patrimônio{% endblock %} · Patrimônio do MRE</title>
+<script>try{var t=localStorage.getItem("tema"),f=localStorage.getItem("fonte");if(t)document.documentElement.dataset.tema=t;if(f)document.documentElement.dataset.fonte=f}catch(e){}</script>
 <link rel="stylesheet" href="{% static 'inventario/app.css' %}">
 <script src="{% static 'inventario/local3.js' %}" defer></script></head>
-<body>
-<header class="topo">
-  <a class="marca" href="{% url 'inicio' %}">Patrimônio do MRE</a>
-  {% if user.is_authenticated %}
-  <nav>
-    <a href="{% url 'inicio' %}">Postos e inventários</a>
-    {% meus_postos user as mp %}{% for p in mp %}<a href="{% url 'posto' p.pk %}">{{ p }}</a>{% endfor %}
-    {% if user|cpat %}{% solicitacoes_pendentes user as np %}<a href="{% url 'solicitacoes' %}">Solicitações de acesso{% if np %} <span class="pend">{{ np }}</span>{% endif %}</a>{% endif %}
-    {% if user.is_staff %}<a href="{% url 'admin:index' %}">Administração</a>{% endif %}
+<body class="{% block classe_corpo %}{% endblock %}">
+{% include "inventario/_icones.svg" %}
+{% if user.is_authenticated %}
+<div class="app">{% with rota=request.resolver_match.url_name %}
+<aside class="lateral" id="lateral">
+  <a class="marca" href="{% url 'inicio' %}"><span class="logo"><svg class="ic"><use href="#i-inventory_2"/></svg></span><span><b>Patrimônio</b><small>Patrimônio do MRE</small></span></a>
+  <nav class="menu">
+    <a href="{% url 'inicio' %}" class="{% if rota == 'inicio' %}ativo{% endif %}"><svg class="ic"><use href="#i-domain"/></svg> Postos e inventários</a>
+    {% meus_postos user as mp %}{% for p in mp %}<a href="{% url 'posto' p.pk %}" class="sub"><svg class="ic"><use href="#i-apartment"/></svg> {{ p }}</a>{% endfor %}
+    {% inventarios_com_unidades as icu %}{% for i in icu %}<a href="{% url 'campanhas' i.pk %}" class="{% if rota == 'campanhas' and inv.pk == i.pk %}ativo{% endif %}"><svg class="ic"><use href="#i-done_all"/></svg> Inventário anual{% if icu|length > 1 %} – {{ i.posto }}{% endif %}</a>{% endfor %}
+    {% if inv %}
+    <div class="sep"></div>
+    <div class="menu-tit">{{ inv.posto }} – {{ inv.nome }}</div>
+    <a href="{% url 'inventario' inv.pk %}" class="{% if rota == 'inventario' or rota == 'ficha' %}ativo{% endif %}"><svg class="ic"><use href="#i-list_alt"/></svg> Bens</a>
+    <a href="{% url 'locais' inv.pk %}" class="{% if rota == 'locais' %}ativo{% endif %}"><svg class="ic"><use href="#i-location_on"/></svg> Locais</a>
+    {% if inv.usa_unidades %}<a href="{% url 'unidades' inv.pk %}" class="{% if rota == 'unidades' %}ativo{% endif %}"><svg class="ic"><use href="#i-groups"/></svg> Unidades</a>{% endif %}
+    <a href="{% url 'verificacoes' inv.pk %}" class="{% if rota == 'verificacoes' or rota == 'verificacao' or rota == 'coleta' %}ativo{% endif %}"><svg class="ic"><use href="#i-fact_check"/></svg> Verificações</a>
+    <a href="{% url 'problemas' inv.pk %}" class="{% if rota == 'problemas' %}ativo{% endif %}"><svg class="ic"><use href="#i-warning"/></svg> Problemas</a>
+    {% endif %}
+    <div class="sep"></div>
+    {% if user|cpat %}{% solicitacoes_pendentes user as np %}<a href="{% url 'solicitacoes' %}" class="{% if rota == 'solicitacoes' %}ativo{% endif %}"><svg class="ic"><use href="#i-how_to_reg"/></svg> Solicitações de acesso{% if np %} <span class="pend">{{ np }}</span>{% endif %}</a>{% endif %}
+    <a href="{% url 'solicitar_acesso' %}" class="{% if rota == 'solicitar_acesso' %}ativo{% endif %}"><svg class="ic"><use href="#i-person"/></svg> Meu perfil de acesso</a>
+    {% if user.is_staff %}<a href="{% url 'admin:index' %}"><svg class="ic"><use href="#i-admin_panel_settings"/></svg> Administração</a>{% endif %}
   </nav>
-  <div class="usuario"><a href="{% url 'solicitar_acesso' %}" title="meu perfil de acesso">{{ user.get_full_name|default:user.username }}{% if user|cpat %} · CPAT{% elif user|sem_perfil %} · consulta{% endif %}</a>
-    <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button>Sair</button></form></div>
-  {% endif %}
+</aside>{% endwith %}
+<div class="veu" id="veu"></div>
+<div class="principal">
+<header class="barra-topo">
+  <button class="icone-btn so-celular" id="b-menu" aria-label="Menu"><svg class="ic"><use href="#i-menu"/></svg></button>
+  <div class="trilha-topo" id="trilha-topo"></div>
+  <div class="direita">
+    <button class="icone-btn" id="b-fonte" title="Aumentar ou reduzir o texto" aria-label="Tamanho do texto"><svg class="ic"><use href="#i-accessibility_new"/></svg></button>
+    <button class="icone-btn" id="b-tema" title="Modo claro/escuro" aria-label="Modo escuro"><svg class="ic"><use href="#i-dark_mode"/></svg></button>
+    <a class="usuario" href="{% url 'solicitar_acesso' %}" title="meu perfil de acesso"><span class="avatar">{{ user|iniciais }}</span><span class="so-largo">{{ user.get_full_name|default:user.username }}<small>{{ user.username }} · {{ user|perfil_rotulo }}</small></span></a>
+    <form method="post" action="{% url 'logout' %}" class="inline">{% csrf_token %}<button class="icone-btn" title="Sair" aria-label="Sair"><svg class="ic"><use href="#i-logout"/></svg></button></form>
+  </div>
 </header>
-<main>
+{% endif %}
+<main class="{% if not user.is_authenticated %}sem-moldura{% endif %}">
 {% if messages %}<ul class="mensagens">{% for m in messages %}<li class="{{ m.tags }}">{{ m }}</li>{% endfor %}</ul>{% endif %}
 {% block conteudo %}{% endblock %}
 </main>
+{% if user.is_authenticated %}
+</div></div>
+<script>
+(function(){
+  const d = document.documentElement, $ = id => document.getElementById(id);
+  const tr = document.querySelector("main .trilha"); if (tr) $("trilha-topo").appendChild(tr);
+  $("b-menu").onclick = () => document.body.classList.toggle("menu-aberto");
+  $("veu").onclick = () => document.body.classList.remove("menu-aberto");
+  const guardar = (k, v) => { try { v ? localStorage.setItem(k, v) : localStorage.removeItem(k); } catch(e){} };
+  $("b-tema").onclick = () => { const v = d.dataset.tema === "escuro" ? "" : "escuro"; if (v) d.dataset.tema = v; else delete d.dataset.tema; guardar("tema", v); };
+  $("b-fonte").onclick = () => { const v = d.dataset.fonte === "grande" ? "" : "grande"; if (v) d.dataset.fonte = v; else delete d.dataset.fonte; guardar("fonte", v); };
+})();
+</script>
+{% endif %}
 </body></html>

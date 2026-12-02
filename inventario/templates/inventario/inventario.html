@@ -3,16 +3,11 @@
 {% include "inventario/_trilha.html" %}
 <h1>{{ inv.nome }} <span class="mudo">({{ inv.moeda }})</span></h1>
 {% if pode_operar %}<div class="acoes">
-  <a class="btn" href="{% url 'incorporar' inv.pk %}">Incorporar bem</a>
+  <a class="btn" href="{% url 'incorporar' inv.pk %}"><svg class="ic"><use href="#i-add"/></svg> Incorporar bem</a>
   <a class="btn" href="{% url 'incorporar_lote' inv.pk %}">Incorporar lote</a>
   <a class="btn" href="{% url 'receber_transferencia' inv.pk %}">Receber transferência</a>
   <a class="btn sec" href="{% url 'baixar_numeros' inv.pk %}">Baixar por números</a>
   <a class="btn sec" href="{% url 'registrar_vago' inv.pk %}">Registrar número vago</a>
-  <a class="btn sec" href="{% url 'verificacoes' inv.pk %}">Verificações</a>
-  <a class="btn sec" href="{% url 'locais' inv.pk %}">Locais</a>
-  {% if inv.usa_unidades %}<a class="btn sec" href="{% url 'unidades' inv.pk %}">Unidades</a>
-  <a class="btn sec" href="{% url 'campanhas' inv.pk %}">Inventário físico anual</a>{% endif %}
-  <a class="btn sec" href="{% url 'problemas' inv.pk %}">Problemas</a>
 </div>{% else %}<p class="mudo">Consulta. Alterações neste inventário cabem ao posto ou à CPAT. · <a href="{% url 'verificacoes' inv.pk %}">Verificações</a> · <a href="{% url 'locais' inv.pk %}">Locais</a>{% if inv.usa_unidades %} · <a href="{% url 'unidades' inv.pk %}">Unidades</a> · <a href="{% url 'campanhas' inv.pk %}">Inventário físico anual</a>{% endif %} · <a href="{% url 'problemas' inv.pk %}">Problemas</a></p>{% endif %}
 <p class="mudo">Próximo número livre: <strong>{{ proximo }}</strong>{% if vagos %} · Números vagos: {% for n in vagos %}{{ n.numero }}{% if not forloop.last %}, {% endif %}{% endfor %}{% endif %}</p>
 

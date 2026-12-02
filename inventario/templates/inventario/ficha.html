@@ -1,36 +1,69 @@
 {% extends "inventario/base.html" %}{% load patrimonio %}{% block titulo %}Nº {{ v.numero.numero }} – {{ inv }}{% endblock %}
 {% block conteudo %}
 {% include "inventario/_trilha.html" with extra=v.numero.numero %}
-<h1>Nº {{ v.numero.numero }} · {{ v.descricao|truncatechars:80 }}</h1>
-{% if pode_operar %}<div class="acoes">
-  <a class="btn sec" href="{% url 'editar' v.pk %}">Editar</a>
-  {% if pode_baixar %}<a class="btn perigo" href="{% url 'baixar' v.pk %}">Baixar</a>{% endif %}
-  {% if pode_reincorporar %}<a class="btn" href="{% url 'reincorporar' v.pk %}">Reincorporar</a>{% endif %}
-</div>{% endif %}
-<div class="grade">
-<div class="cartao"><dl class="dados">
-  <dt>Situação</dt><dd><span class="etq {{ situacao|slugify }}">{{ situacao }}</span></dd>
-  <dt>Descrição</dt><dd>{{ v.descricao }}</dd>
-  <dt>Conta SIAFI</dt><dd>{{ v.bem.conta }}</dd>
-  <dt>Estado</dt><dd>{{ v.get_estado_display|default:"—" }}</dd>
-  <dt>Valor inicial</dt><dd>{{ valor }}</dd>
-  <dt>Local</dt><dd>{{ v.local|default:"—" }}</dd>
-  {% if v.localizacao %}<dt>Localização (registro anterior)</dt><dd>{{ v.localizacao }}</dd>{% endif %}
-  {% if inv.usa_unidades %}<dt>Unidade responsável (carga)</dt><dd>{% if v.unidade %}{{ v.unidade.sigla }} – {{ v.unidade.nome }}{% else %}—{% endif %}{% if v.responsabilidade_individual %} <span class="etq">responsabilidade individual</span>{% endif %}{% if v.local.unidade and v.unidade and v.local.unidade != v.unidade and not v.responsabilidade_individual %} <span class="mudo">(a sala é de {{ v.local.unidade.sigla }})</span>{% endif %}</dd>
-  {% if v.unidade_responsavel %}<dt>Unidade (registro anterior)</dt><dd>{{ v.unidade_responsavel }}</dd>{% endif %}
-  {% if v.nao_localizado_desde %}<dt>Situação física</dt><dd><span class="etq nao-localizado">não localizado</span> desde {{ v.nao_localizado_desde|date:"d/m/Y" }}{% if v.nao_localizado_relatorio %} (relatório de {{ v.nao_localizado_relatorio }}){% endif %}</dd>{% endif %}
-  {% if v.ultima_observacao_em %}<dt>Última observação física</dt><dd>{{ v.ultima_observacao_em|date:"d/m/Y" }}{% if v.ultima_observacao_relatorio %} – relatório de {{ v.ultima_observacao_relatorio }}{% endif %}</dd>{% endif %}{% endif %}
-  <dt>Responsável</dt><dd>{{ v.responsavel|default:"—" }}</dd>
-  <dt>Observações</dt><dd>{{ v.observacoes|default:"—" }}</dd>
-</dl></div>
-<div class="cartao"><dl class="dados">
-  <dt>Incorporação</dt><dd>{{ v.data_incorporacao|date:"d/m/Y" }} · {{ v.get_forma_incorporacao_display }}</dd>
-  <dt>Expediente</dt><dd>{{ v.expediente_incorporacao|default:"—" }}</dd>
-  <dt>1ª incorporação no MRE</dt><dd>{{ v.bem.primeira_incorporacao|date:"d/m/Y" }}</dd>
-  {% if v.data_baixa %}<dt>Baixa</dt><dd>{{ v.data_baixa|date:"d/m/Y" }} · {{ v.get_motivo_baixa_display }}</dd>
-  <dt>Expediente de baixa</dt><dd>{{ v.expediente_baixa|default:"—" }}</dd>{% endif %}
-</dl></div>
+<div class="cabecalho-pag">
+  <a class="voltar" href="{% url 'inventario' inv.pk %}"><svg class="ic"><use href="#i-arrow_back"/></svg> Voltar</a>
+  <h1>{{ v.descricao|truncatechars:70 }}<small>Nº {{ v.numero.numero }} · {{ inv }}</small></h1>
+  {% if pode_operar %}<span class="acoes-cab">
+    <a class="btn sec" href="{% url 'editar' v.pk %}"><svg class="ic"><use href="#i-edit"/></svg> Editar</a>
+    {% if pode_baixar %}<a class="btn sec perigo-sec" href="{% url 'baixar' v.pk %}">Baixar</a>{% endif %}
+    {% if pode_reincorporar %}<a class="btn" href="{% url 'reincorporar' v.pk %}">Reincorporar</a>{% endif %}
+  </span>{% endif %}
 </div>
+
+<div class="cartao resumo">
+  <div class="resumo-icone"><svg class="ic"><use href="#i-inventory_2"/></svg></div>
+  <div class="campos c4">
+    <div class="campo-v"><div class="r">Nº de patrimônio</div><div class="v">{{ v.numero.numero }}</div></div>
+    <div class="campo-v"><div class="r">Situação</div><div class="v"><span class="etq {{ situacao|slugify }}">{{ situacao }}</span>{% if v.nao_localizado_desde %} <span class="etq nao-localizado">não localizado</span>{% endif %}</div></div>
+    <div class="campo-v"><div class="r">Local</div><div class="v">{{ v.local|default:"—" }}</div></div>
+    {% if inv.usa_unidades %}<div class="campo-v"><div class="r">Unidade responsável</div><div class="v">{{ v.unidade.sigla|default:"—" }}</div></div>
+    {% else %}<div class="campo-v"><div class="r">Responsável</div><div class="v">{{ v.responsavel|default:"—" }}</div></div>{% endif %}
+    <div class="campo-v"><div class="r">Conta SIAFI</div><div class="v">{{ v.bem.conta }}</div></div>
+    <div class="campo-v"><div class="r">Valor inicial</div><div class="v">{{ valor }}</div></div>
+    <div class="campo-v"><div class="r">Incorporação</div><div class="v">{{ v.data_incorporacao|date:"d/m/Y" }}</div></div>
+    <div class="campo-v"><div class="r">Estado</div><div class="v">{{ v.get_estado_display|default:"—" }}</div></div>
+  </div>
+</div>
+
+<div class="cartao secoes">
+  <section class="secao" id="identificacao">
+    <div class="secao-tit"><h2>Identificação</h2>{% if pode_operar %}<a class="btn sec peq" href="{% url 'editar' v.pk %}"><svg class="ic"><use href="#i-edit"/></svg> Editar</a>{% endif %}</div>
+    <div class="campos c3">
+      <div class="campo-v largo"><div class="r">Descrição</div><div class="v">{{ v.descricao }}</div></div>
+      <div class="campo-v"><div class="r">Estado</div><div class="v">{{ v.get_estado_display|default:"—" }}</div></div>
+      <div class="campo-v"><div class="r">Observações</div><div class="v">{{ v.observacoes|default:"—" }}</div></div>
+      {% if v.codigo_siads or v.descricao_siads %}<div class="campo-v"><div class="r">Código SIADS</div><div class="v">{{ v.codigo_siads|default:"—" }}</div></div>
+      <div class="campo-v"><div class="r">Descrição SIADS</div><div class="v">{{ v.descricao_siads|default:"—" }}</div></div>{% endif %}
+    </div>
+  </section>
+  <section class="secao" id="localizacao">
+    <div class="secao-tit"><h2>Localização e responsabilidade</h2>{% if pode_operar %}<a class="btn sec peq" href="{% url 'editar' v.pk %}"><svg class="ic"><use href="#i-edit"/></svg> Editar</a>{% endif %}</div>
+    <div class="campos c3">
+      <div class="campo-v"><div class="r">Prédio</div><div class="v">{{ v.local.predio|default:"—" }}</div></div>
+      <div class="campo-v"><div class="r">Andar</div><div class="v">{{ v.local.andar|default:"—" }}</div></div>
+      <div class="campo-v"><div class="r">Sala</div><div class="v">{{ v.local.sala|default:"—" }}</div></div>
+      {% if inv.usa_unidades %}<div class="campo-v"><div class="r">Unidade responsável (carga)</div><div class="v">{% if v.unidade %}{{ v.unidade.sigla }} – {{ v.unidade.nome }}{% else %}—{% endif %}{% if v.responsabilidade_individual %} <span class="etq">responsabilidade individual</span>{% endif %}{% if v.local.unidade and v.unidade and v.local.unidade != v.unidade and not v.responsabilidade_individual %}<div class="mudo">a sala é de {{ v.local.unidade.sigla }}</div>{% endif %}</div></div>{% endif %}
+      <div class="campo-v"><div class="r">Responsável{% if inv.usa_unidades %} individual{% endif %}</div><div class="v">{{ v.responsavel|default:"—" }}</div></div>
+      {% if inv.usa_unidades %}<div class="campo-v"><div class="r">Última observação física</div><div class="v">{% if v.ultima_observacao_em %}{{ v.ultima_observacao_em|date:"d/m/Y" }}{% if v.ultima_observacao_relatorio %} · {{ v.ultima_observacao_relatorio }}{% endif %}{% else %}—{% endif %}</div></div>
+      {% if v.nao_localizado_desde %}<div class="campo-v"><div class="r">Situação física</div><div class="v"><span class="etq nao-localizado">não localizado</span> desde {{ v.nao_localizado_desde|date:"d/m/Y" }}{% if v.nao_localizado_relatorio %} ({{ v.nao_localizado_relatorio }}){% endif %}</div></div>{% endif %}{% endif %}
+      {% if v.localizacao %}<div class="campo-v"><div class="r">Localização (registro anterior)</div><div class="v mudo">{{ v.localizacao }}</div></div>{% endif %}
+      {% if v.unidade_responsavel %}<div class="campo-v"><div class="r">Unidade (registro anterior)</div><div class="v mudo">{{ v.unidade_responsavel }}</div></div>{% endif %}
+    </div>
+  </section>
+  <section class="secao" id="incorporacao">
+    <div class="secao-tit"><h2>Incorporação{% if v.data_baixa %} e baixa{% endif %}</h2></div>
+    <div class="campos c3">
+      <div class="campo-v"><div class="r">Data</div><div class="v">{{ v.data_incorporacao|date:"d/m/Y" }}</div></div>
+      <div class="campo-v"><div class="r">Forma</div><div class="v">{{ v.get_forma_incorporacao_display }}</div></div>
+      <div class="campo-v"><div class="r">Expediente</div><div class="v">{{ v.expediente_incorporacao|default:"—" }}</div></div>
+      <div class="campo-v"><div class="r">1ª incorporação no MRE</div><div class="v">{{ v.bem.primeira_incorporacao|date:"d/m/Y" }}{% if v.bem.data_incorporacao_original %} <span class="mudo">(anterior ao sistema: {{ v.bem.data_incorporacao_original|date:"d/m/Y" }})</span>{% endif %}</div></div>
+      {% if v.data_baixa %}<div class="campo-v"><div class="r">Baixa</div><div class="v">{{ v.data_baixa|date:"d/m/Y" }} · {{ v.get_motivo_baixa_display }}</div></div>
+      <div class="campo-v"><div class="r">Expediente de baixa</div><div class="v">{{ v.expediente_baixa|default:"—" }}</div></div>{% endif %}
+    </div>
+  </section>
+</div>
+
 <h2>Trajetória do bem</h2>
 <div class="tabela"><table><tr><th>Inventário</th><th class="num">Nº</th><th>Incorporação</th><th>Forma</th><th>Baixa</th><th>Expedientes</th></tr>
 {% for t in trajetoria %}<tr{% if t.pk == v.pk %} style="font-weight:600"{% endif %}>
@@ -39,9 +72,8 @@
 <td>{% if t.data_baixa %}{{ t.data_baixa|date:"d/m/Y" }} · {{ t.get_motivo_baixa_display }}{% else %}—{% endif %}</td>
 <td class="mudo">{{ t.expediente_incorporacao|default:"—" }}{% if t.data_baixa %} / {{ t.expediente_baixa|default:"—" }}{% endif %}</td></tr>{% endfor %}
 </table></div>
-{% if v.bem.data_incorporacao_original %}<p class="mudo">Primeira incorporação no MRE anterior ao sistema: {{ v.bem.data_incorporacao_original|date:"d/m/Y" }}.</p>{% endif %}
-<h2>Histórico de alterações deste registro</h2>
+<h2>Histórico de alterações</h2>
 <div class="tabela"><table><tr><th>Quando</th><th>Quem</th><th>O que mudou</th></tr>
-{% for reg, mudancas in alteracoes %}<tr><td>{{ reg.history_date|date:"d/m/Y H:i" }}</td><td>{{ reg.history_user|default:"(importação)" }}</td><td>{% for m in mudancas %}{{ m }}{% if not forloop.last %}<br>{% endif %}{% empty %}—{% endfor %}</td></tr>{% endfor %}
+{% for reg, mudancas in alteracoes %}<tr><td style="white-space:nowrap">{{ reg.history_date|date:"d/m/Y H:i" }}</td><td>{{ reg.history_user|default:"(importação)" }}{% if reg.history_change_reason %}<div class="mudo">{{ reg.history_change_reason }}</div>{% endif %}</td><td>{% for m in mudancas %}{{ m }}{% if not forloop.last %}<br>{% endif %}{% empty %}—{% endfor %}</td></tr>{% endfor %}
 </table></div>
 {% endblock %}
