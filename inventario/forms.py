@@ -249,3 +249,18 @@ class VinculoEditForm(forms.ModelForm):
             v.bem.conta = self.cleaned_data["conta"]
             v.bem.save()
         return v
+
+
+class BaixaParcialForm(forms.Form):
+    data = forms.DateField(label="Data", widget=DATA)
+    expediente = forms.CharField(label="Expediente", max_length=255,
+                                 help_text="Expediente em que o posto informou a CPAT da baixa parcial.")
+    pecas = forms.CharField(label="Peças baixadas", max_length=500,
+                            help_text="Ex.: 1 colher para peneirar açúcar; 2 pratos rasos.")
+    quantidade = forms.IntegerField(label="Quantidade de peças baixadas", min_value=1)
+    total_pecas = forms.IntegerField(label="Total de peças antes da baixa", min_value=2,
+                                     help_text="Base do cálculo pro rata: todas as peças valem o mesmo.")
+    descricao = forms.CharField(label="Nova descrição", widget=forms.Textarea(attrs={"rows": 9}),
+                                help_text="Corrija a quantidade das peças baixadas. O total do cabeçalho "
+                                          "(\"COM N PEÇAS\") é atualizado na conferência.")
+    observacoes = forms.CharField(label="Observações", widget=forms.Textarea(attrs={"rows": 2}), required=False)

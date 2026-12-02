@@ -218,3 +218,82 @@ def baixar_lote(*, vinculos, data, expediente, motivo=Motivo.NAO_CLASSIFICADO, o
 def registrar_vago(*, inventario, observacao, numero=None):
     """Registra número vago. Sem número indicado, usa o próximo livre."""
     return _salvar(Numero(inventario=inventario, numero=numero or inventario.proximo_numero(), observacao=observacao))
+
+
+# ---------------------------------------------------------------- baixa parcial
+
+def _num_pecas_cabecalho(descricao):
+    """'FAQUEIRO, COM 605 PEÇAS, ...' → 605."""
+    import re
+    from .busca import sem_acento
+    m = re.search(r"\bcom\s+(\d+)\s+pecas\b", sem_acento(descricao or ""))
+    return int(m.group(1)) if m else None
+
+
+def _soma_pecas_listadas(descricao):
+    """Soma das quantidades discriminadas na descrição ('97 GARFOS PARA CARNE, 61 GARFOS...'), sem contar
+    o cabeçalho 'COM N PEÇAS'. Devolve None se não houver lista."""
+    import re
+    from .busca import sem_acento
+    texto = re.sub(r"\bcom\s+\d+\s+pecas\b", "", sem_acento(descricao or ""))
+    qtds = [int(n) for n in re.findall(r"(?:^|[\s,:;(])(\d+)\s+(?=[a-z])", texto)]
+    return sum(qtds) if len(qtds) >= 2 else None
+
+
+def sugestao_baixa_parcial(descricao):
+    """Total de peças sugerido (o do cabeçalho; na falta, a soma da lista) e a soma da lista, para conferência."""
+    cab, soma = _num_pecas_cabecalho(descricao), _soma_pecas_listadas(descricao)
+    return {"total": cab or soma, "cabecalho": cab, "soma": soma}
+
+
+def descricao_apos_baixa(descricao, quantidade):
+    """Atualiza o 'COM N PEÇAS' do cabeçalho; as quantidades de cada peça são corrigidas por quem registra."""
+    import re
+    cab = _num_pecas_cabecalho(descricao)
+    if not cab or quantidade >= cab:
+        return descricao
+    return re.sub(r"(\b[Cc][Oo][Mm]\s+)" + str(cab) + r"(\s+[Pp][Ee][ÇçCc][Aa][Ss]\b)",
+                  lambda m: f"{m.group(1)}{cab - quantidade}{m.group(2)}", descricao, count=1)
+
+
+def valor_pro_rata(valor, quantidade, total):
+    """Todas as peças valem o mesmo (manual): valor ÷ total × quantidade, arredondado ao centavo."""
+    from decimal import ROUND_HALF_UP, Decimal
+    if valor is None:
+        return None
+    return (Decimal(valor) * quantidade / total).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+
+
+@transaction.atomic
+def baixa_parcial(*, vinculo, data, expediente, pecas, quantidade, total_pecas, descricao_nova, observacoes="",
+                  usuario=None):
+    from .models import BaixaParcial
+    if not (expediente or "").strip():
+        raise ValidationError("A baixa parcial exige o expediente em que o posto informou a CPAT.")
+    v = Vinculo.objects.select_for_update().select_related("numero").get(pk=vinculo.pk)
+    if v.data_baixa:
+        raise ValidationError("O bem já está baixado.")
+    if data < v.data_incorporacao:
+        raise ValidationError(f"A data é anterior à incorporação ({v.data_incorporacao:%d/%m/%Y}).")
+    if not total_pecas or total_pecas < 2:
+        raise ValidationError("Informe o total de peças do conjunto antes da baixa.")
+    if not 0 < quantidade < total_pecas:
+        raise ValidationError("A quantidade baixada deve ser menor que o total de peças. "
+                              "Para baixar o conjunto inteiro, use a baixa do bem.")
+    descricao_nova = (descricao_nova or "").strip()
+    if not descricao_nova:
+        raise ValidationError("Informe a nova descrição do bem.")
+    if descricao_nova == v.descricao.strip():
+        raise ValidationError("A descrição não foi alterada: ajuste as quantidades das peças baixadas.")
+    baixado = valor_pro_rata(v.valor_inicial, quantidade, total_pecas)
+    bp = BaixaParcial(vinculo=v, data=data, expediente=expediente.strip(), pecas=pecas.strip(), quantidade=quantidade,
+                      total_pecas=total_pecas, valor_antes=v.valor_inicial, valor_baixado=baixado,
+                      valor_depois=None if baixado is None else v.valor_inicial - baixado,
+                      descricao_antes=v.descricao, descricao_depois=descricao_nova,
+                      observacoes=(observacoes or "").strip(), registrado_por=usuario)
+    v.descricao, v.valor_inicial = descricao_nova, bp.valor_depois
+    v._change_reason = f"Baixa parcial: {quantidade} de {total_pecas} peças (expediente {bp.expediente})"
+    _salvar(v)
+    bp.full_clean()
+    bp.save()
+    return bp

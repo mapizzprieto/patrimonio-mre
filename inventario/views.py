@@ -242,6 +242,7 @@ def ficha(request, pk):
         "situacao": v.situacao(), "valor": moeda(v.valor_inicial, v.numero.inventario.moeda),
         "pode_operar": pode_operar(request.user, v.numero.inventario.posto),
         "pode_baixar": v.data_baixa is None,
+        "baixas_parciais": v.baixas_parciais.select_related("registrado_por"),
         "pode_reincorporar": (v.data_baixa is not None and not hasattr(v, "vinculo_seguinte")
                               and v.motivo_baixa != Vinculo.Motivo.TRANSFERENCIA
                               and not v.bem.vinculos.filter(data_baixa__isnull=True).exists()),
@@ -429,6 +430,62 @@ def baixar(request, pk):
             return redirect("ficha", v.pk)
     return _operacao(request, titulo="Baixar bem", form=form, botao="Baixar", voltar=v, contexto=v.numero.inventario,
                      resumo=[("Bem", f"nº {v.numero.numero} – {v.descricao}")], resumo_titulo="Bem")
+
+
+@login_required
+def baixa_parcial(request, pk):
+    v = _vinculo(request, pk)
+    if v.data_baixa:
+        messages.error(request, "O bem já está baixado.")
+        return redirect("ficha", v.pk)
+    sug = s.sugestao_baixa_parcial(v.descricao)
+    form = f.BaixaParcialForm(request.POST or None,
+                              initial={"total_pecas": sug["total"], "descricao": v.descricao})
+    resumo = [("Bem", f"nº {v.numero.numero} – {v.descricao}"), ("Valor atual", moeda(v.valor_inicial, v.numero.inventario.moeda))]
+    if sug["cabecalho"] and sug["soma"] and sug["cabecalho"] != sug["soma"]:
+        resumo.append(("Atenção", f"o cabeçalho diz {sug['cabecalho']} peças, mas a soma da lista dá {sug['soma']}"))
+    confirmar = False
+    if request.method == "POST" and form.is_valid():
+        c = form.cleaned_data
+        q, total = c["quantidade"], c["total_pecas"]
+        nova = c["descricao"]
+        # o "COM N PEÇAS" só é atualizado se quem registra ainda não o corrigiu
+        if (not request.POST.get("confirmar") and nova.strip() != v.descricao.strip()
+                and s._num_pecas_cabecalho(nova) == s._num_pecas_cabecalho(v.descricao)):
+            nova = s.descricao_apos_baixa(nova, q)
+        if not request.POST.get("confirmar"):
+            if q >= total:
+                form.add_error("quantidade", "Deve ser menor que o total de peças. Para baixar tudo, use a baixa do bem.")
+            elif nova.strip() == v.descricao.strip():
+                form.add_error("descricao", "Ajuste na descrição a quantidade das peças baixadas.")
+            else:
+                baixado = s.valor_pro_rata(v.valor_inicial, q, total)
+                m = v.numero.inventario.moeda
+                data = request.POST.copy()
+                data["descricao"] = nova
+                form = f.BaixaParcialForm(data)
+                form.is_valid()
+                resumo = [("Bem", f"nº {v.numero.numero}"),
+                          ("Peças baixadas", f"{c['pecas']} ({q} de {total})"),
+                          ("Valor antes", moeda(v.valor_inicial, m)),
+                          ("Valor baixado (pro rata)", "—" if baixado is None else
+                           f"{moeda(baixado, m)}  ({moeda(v.valor_inicial, m)} ÷ {total} × {q})"),
+                          ("Valor depois", moeda(None if baixado is None else v.valor_inicial - baixado, m)),
+                          ("Descrição antes", v.descricao), ("Descrição depois", nova)]
+                confirmar = True
+        else:
+            try:
+                s.baixa_parcial(vinculo=v, data=c["data"], expediente=c["expediente"], pecas=c["pecas"], quantidade=q,
+                                total_pecas=total, descricao_nova=c["descricao"], observacoes=c["observacoes"],
+                                usuario=request.user)
+            except ValidationError as e:
+                _erros(form, e)
+            else:
+                messages.success(request, f"Baixa parcial registrada: {q} de {total} peças.")
+                return redirect("ficha", v.pk)
+    return _operacao(request, titulo="Baixa parcial", form=form, botao="Confirmar baixa parcial" if confirmar else "Conferir",
+                     voltar=v, contexto=v.numero.inventario, resumo=resumo, confirmar=confirmar,
+                     resumo_titulo="Confira antes de confirmar" if confirmar else "Bem")
 
 
 @login_required

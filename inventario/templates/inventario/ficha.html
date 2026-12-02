@@ -6,7 +6,8 @@
   <h1>{{ v.descricao|truncatechars:70 }}<small>Nº {{ v.numero.numero }} · {{ inv }}</small></h1>
   {% if pode_operar %}<span class="acoes-cab">
     <a class="btn sec" href="{% url 'editar' v.pk %}"><svg class="ic"><use href="#i-edit"/></svg> Editar</a>
-    {% if pode_baixar %}<a class="btn sec perigo-sec" href="{% url 'baixar' v.pk %}">Baixar</a>{% endif %}
+    {% if pode_baixar %}<a class="btn sec" href="{% url 'baixa_parcial' v.pk %}">Baixa parcial</a>
+    <a class="btn sec perigo-sec" href="{% url 'baixar' v.pk %}">Baixar</a>{% endif %}
     {% if pode_reincorporar %}<a class="btn" href="{% url 'reincorporar' v.pk %}">Reincorporar</a>{% endif %}
   </span>{% endif %}
 </div>
@@ -72,6 +73,14 @@
 <td>{% if t.data_baixa %}{{ t.data_baixa|date:"d/m/Y" }} · {{ t.get_motivo_baixa_display }}{% else %}—{% endif %}</td>
 <td class="mudo">{{ t.expediente_incorporacao|default:"—" }}{% if t.data_baixa %} / {{ t.expediente_baixa|default:"—" }}{% endif %}</td></tr>{% endfor %}
 </table></div>
+{% if baixas_parciais %}<h2>Baixas parciais</h2>
+<div class="tabela"><table><tr><th>Data</th><th>Peças baixadas</th><th class="num">Valor baixado</th><th class="num">Valor depois</th><th>Expediente</th><th>Registrado por</th></tr>
+{% for b in baixas_parciais %}<tr><td>{{ b.data|date:"d/m/Y" }}</td><td>{{ b.pecas }} <span class="mudo">({{ b.quantidade }} de {{ b.total_pecas }})</span>{% if b.observacoes %}<div class="mudo">{{ b.observacoes }}</div>{% endif %}</td>
+<td class="num">{% if b.valor_baixado is not None %}{{ inv.moeda }} {{ b.valor_baixado|floatformat:"2g" }}{% else %}—{% endif %}</td>
+<td class="num">{% if b.valor_depois is not None %}{{ inv.moeda }} {{ b.valor_depois|floatformat:"2g" }}{% else %}—{% endif %}</td>
+<td>{{ b.expediente }}</td><td>{{ b.registrado_por|default:"—" }}<div class="mudo">{{ b.registrado_em|date:"d/m/Y H:i" }}</div></td></tr>{% endfor %}
+</table></div>
+{% endif %}
 <h2>Histórico de alterações</h2>
 <div class="tabela"><table><tr><th>Quando</th><th>Quem</th><th>O que mudou</th></tr>
 {% for reg, mudancas in alteracoes %}<tr><td style="white-space:nowrap">{{ reg.history_date|date:"d/m/Y H:i" }}</td><td>{{ reg.history_user|default:"(importação)" }}{% if reg.history_change_reason %}<div class="mudo">{{ reg.history_change_reason }}</div>{% endif %}</td><td>{% for m in mudancas %}{{ m }}{% if not forloop.last %}<br>{% endif %}{% empty %}—{% endfor %}</td></tr>{% endfor %}

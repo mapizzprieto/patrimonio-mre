@@ -6,7 +6,7 @@ from django.urls import reverse
 from django.utils.html import format_html
 from simple_history.admin import SimpleHistoryAdmin
 
-from .models import CHANCELARIA, Bem, Conta, FuncaoPosto, Inventario, Leitura, Local, Numero, Posto, SemEtiqueta, Verificacao, Vinculo
+from .models import BaixaParcial, CHANCELARIA, Bem, Conta, FuncaoPosto, Inventario, Leitura, Local, Numero, Posto, SemEtiqueta, Verificacao, Vinculo
 
 
 # ---------------------------------------------------------------- Posto
@@ -314,3 +314,10 @@ class CampanhaAdmin(SimpleHistoryAdmin):
 class RelatorioUnidadeAdmin(SimpleHistoryAdmin):
     list_display = ["campanha", "unidade", "metodo", "situacao", "enviado_em", "processado_em"]
     list_filter = ["campanha", "situacao", "metodo"]
+
+
+@admin.register(BaixaParcial)
+class BaixaParcialAdmin(SimpleHistoryAdmin):
+    list_display = ("vinculo", "data", "quantidade", "total_pecas", "valor_baixado", "expediente")
+    search_fields = ("vinculo__descricao", "expediente", "pecas")
+    raw_id_fields = ("vinculo",)

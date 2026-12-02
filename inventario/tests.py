@@ -966,3 +966,57 @@ class BuscaSemAcentoTests(TestCase):
         self.assertEqual(Posto.objects.filter(nome__semacento="bogotá").count(), 1)
         self.assertEqual(Posto.objects.filter(nome__semacento="0%_").count(), 1)
         self.assertEqual(Posto.objects.filter(nome__semacento="0%a").count(), 0)
+
+
+class BaixaParcialTests(Base):
+    DESC = ("FAQUEIRO, COM 605 PEÇAS, DE PRATA, COM AS SEGUINTES PEÇAS: 97 GARFOS PARA CARNE, 506 FACAS, "
+            "2 COLHERES PARA PENEIRAR AÇÚCAR.")
+
+    def test_sugestoes(self):
+        self.assertEqual(s.sugestao_baixa_parcial(self.DESC), {"total": 605, "cabecalho": 605, "soma": 605})
+        self.assertIn("COM 604 PEÇAS", s.descricao_apos_baixa(self.DESC, 1))
+        self.assertEqual(s.valor_pro_rata(Decimal("400.48"), 1, 605), Decimal("0.66"))
+
+    def test_registra_reavaliacao_e_historico(self):
+        v = self.novo(descricao=self.DESC)
+        nova = s.descricao_apos_baixa(self.DESC, 1).replace("2 COLHERES", "1 COLHER")
+        bp = s.baixa_parcial(vinculo=v, data=date(2024, 6, 1), expediente="MM 9", pecas="1 colher para peneirar açúcar",
+                             quantidade=1, total_pecas=605, descricao_nova=nova)
+        v.refresh_from_db()
+        self.assertEqual((bp.valor_antes, bp.valor_baixado, v.valor_inicial), (Decimal("100"), Decimal("0.17"), Decimal("99.83")))
+        self.assertIn("1 COLHER PARA PENEIRAR", v.descricao)
+        self.assertIsNone(v.data_baixa)
+        self.assertIn("Baixa parcial", v.history.first().history_change_reason)
+
+    def test_regras(self):
+        v = self.novo(descricao=self.DESC)
+        base = dict(vinculo=v, data=date(2024, 6, 1), expediente="MM 9", pecas="x", total_pecas=605)
+        for kw in [dict(quantidade=605, descricao_nova="outra"), dict(quantidade=1, descricao_nova=self.DESC),
+                   dict(quantidade=1, descricao_nova="outra", expediente=" "),
+                   dict(quantidade=1, descricao_nova="outra", data=date(2023, 1, 1))]:
+            with self.assertRaises(ValidationError):
+                s.baixa_parcial(**{**base, **kw})
+
+    def test_tela_confere_e_confirma(self):
+        from django.contrib.auth.models import User
+        from django.urls import reverse
+        from .models import PerfilUsuario
+        op = User.objects.create_user("op", password="x")
+        PerfilUsuario.objects.create(usuario=op, tipo="operador").postos.set([self.seul.posto])
+        self.client.force_login(op)
+        v = self.novo(descricao=self.DESC)
+        url = reverse("baixa_parcial", args=[v.pk])
+        self.assertContains(self.client.get(url), 'value="605"')
+        dados = {"data": "2024-06-01", "expediente": "MM 9", "pecas": "1 colher", "quantidade": "1", "total_pecas": "605",
+                 "descricao": self.DESC.replace("2 COLHERES", "1 COLHER")}
+        r = self.client.post(url, dados)
+        self.assertContains(r, "Confira antes de confirmar")
+        self.assertContains(r, "COM 604 PEÇAS")
+        v.refresh_from_db()
+        self.assertEqual(v.descricao, self.DESC)  # nada gravado na conferência
+        dados["descricao"] = r.context["form"].data["descricao"]
+        r = self.client.post(url, {**dados, "confirmar": "1"})
+        self.assertRedirects(r, reverse("ficha", args=[v.pk]))
+        v.refresh_from_db()
+        self.assertIn("COM 604 PEÇAS", v.descricao)
+        self.assertContains(self.client.get(reverse("ficha", args=[v.pk])), "Baixas parciais")

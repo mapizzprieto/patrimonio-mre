@@ -23,6 +23,7 @@ Contabilidade (depreciação, valor atual, relatórios por conta) está fora des
 from datetime import date
 
 from django.core.exceptions import ValidationError
+from django.conf import settings
 from django.db import models
 from django.db.models import Max, Q
 from simple_history.models import HistoricalRecords
@@ -714,3 +715,34 @@ class Observacao(models.Model):
         ordering = ["relatorio", "momento"]
         verbose_name = "observação"
         verbose_name_plural = "observações"
+
+
+class BaixaParcial(models.Model):
+    """Baixa de parte das peças de um bem registrado como conjunto (faqueiro, aparelho de jantar...).
+    Contabilmente é uma reavaliação (reduz o valor do bem), não uma baixa. O valor baixado é pro rata:
+    todas as peças valem o mesmo (valor ÷ total de peças × peças baixadas)."""
+    vinculo = models.ForeignKey(Vinculo, on_delete=models.PROTECT, related_name="baixas_parciais")
+    data = models.DateField("data")
+    expediente = models.CharField("expediente", max_length=255,
+                                  help_text="Expediente em que o posto informou a CPAT da baixa parcial.")
+    pecas = models.CharField("peças baixadas", max_length=500)
+    quantidade = models.PositiveIntegerField("quantidade de peças baixadas")
+    total_pecas = models.PositiveIntegerField("total de peças antes da baixa")
+    valor_antes = models.DecimalField(max_digits=18, decimal_places=4, null=True, blank=True)
+    valor_baixado = models.DecimalField(max_digits=18, decimal_places=4, null=True, blank=True)
+    valor_depois = models.DecimalField(max_digits=18, decimal_places=4, null=True, blank=True)
+    descricao_antes = models.TextField()
+    descricao_depois = models.TextField()
+    observacoes = models.TextField(blank=True)
+    registrado_em = models.DateTimeField(auto_now_add=True)
+    registrado_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+                                       related_name="+")
+    history = HistoricalRecords()
+
+    class Meta:
+        ordering = ["data", "pk"]
+        verbose_name = "baixa parcial"
+        verbose_name_plural = "baixas parciais"
+
+    def __str__(self):
+        return f"{self.quantidade} de {self.total_pecas} peças – {self.data:%d/%m/%Y}"
