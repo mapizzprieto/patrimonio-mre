@@ -84,10 +84,10 @@ def filtrar_vinculos(inv, params):
     if termo:
         busca = Q()
         for palavra in termos_busca(termo):
-            busca &= (Q(descricao__icontains=palavra) | Q(localizacao__icontains=palavra)
-                      | Q(local__predio__icontains=palavra) | Q(local__sala__icontains=palavra)
-                      | Q(observacoes__icontains=palavra) | Q(responsavel__icontains=palavra)
-                      | Q(expediente_incorporacao__icontains=palavra) | Q(expediente_baixa__icontains=palavra))
+            busca &= (Q(descricao__semacento=palavra) | Q(localizacao__semacento=palavra)
+                      | Q(local__predio__semacento=palavra) | Q(local__sala__semacento=palavra)
+                      | Q(observacoes__semacento=palavra) | Q(responsavel__semacento=palavra)
+                      | Q(expediente_incorporacao__semacento=palavra) | Q(expediente_baixa__semacento=palavra))
         if termo.isdigit():
             busca |= Q(numero__numero=int(termo))
         qs = qs.filter(busca)
@@ -151,7 +151,7 @@ def inicio(request):
         qs = Vinculo.objects.select_related("numero__inventario__posto", "bem__conta")
         busca = Q()
         for palavra in termos_busca(termo):
-            busca &= Q(descricao__icontains=palavra) | Q(numero__inventario__posto__nome__icontains=palavra)
+            busca &= Q(descricao__semacento=palavra) | Q(numero__inventario__posto__nome__semacento=palavra)
         resultados = qs.filter(busca).filter(q_ativo()).order_by("numero__inventario__posto__nome",
                                                                    "numero__inventario__nome", "numero__numero")[:200]
     meus = set(postos_que_opera(request.user).values_list("pk", flat=True)) if not eh_cpat(request.user) else set()

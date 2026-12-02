@@ -318,7 +318,7 @@ def candidatos_sem_etiqueta(rel, obs, limite=5):
         return []
     q = Q()
     for p in palavras:
-        q |= Q(descricao__icontains=p)
+        q |= Q(descricao__semacento=p)
     return list(Vinculo.objects.filter(numero__inventario=rel.campanha.inventario, data_baixa__isnull=True,
                                        nao_localizado_desde__isnull=False).filter(q)
                 .select_related("numero", "local")[:limite])

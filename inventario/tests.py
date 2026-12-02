@@ -951,3 +951,18 @@ class TermosBuscaTests(TestCase):
         self.assertEqual(termos_busca("“Fayga Ostrower”"), ["Fayga Ostrower"])
         self.assertEqual(termos_busca('Fayga "Ostrower'), ["Fayga", "Ostrower"])
         self.assertEqual(termos_busca('  ""  '), [])
+
+
+class BuscaSemAcentoTests(TestCase):
+    def test_sem_acento(self):
+        from .busca import sem_acento
+        self.assertEqual(sem_acento("Políptico ITAMARATY – Ç"), "poliptico itamaraty – c")
+
+    def test_lookup_ignora_acentos_e_maiusculas(self):
+        posto = Posto.objects.create(nome="E Teste")
+        for nome in ["Brasília", "Bogotá", "100%_x"]:
+            Posto.objects.create(nome=nome)
+        self.assertEqual(list(Posto.objects.filter(nome__semacento="BRASILIA").values_list("nome", flat=True)), ["Brasília"])
+        self.assertEqual(Posto.objects.filter(nome__semacento="bogotá").count(), 1)
+        self.assertEqual(Posto.objects.filter(nome__semacento="0%_").count(), 1)
+        self.assertEqual(Posto.objects.filter(nome__semacento="0%a").count(), 0)
