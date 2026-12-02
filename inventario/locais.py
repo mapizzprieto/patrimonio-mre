@@ -302,3 +302,7 @@ def renomear(inventario, *, predio, andar=None, novo):
         setattr(l, campo, novo)
     bulk_update_with_history(alvo, Local, [campo], default_change_reason="Renomeação de " + ("prédio" if campo == "predio" else "andar"))
     return len(alvo)
+
+
+def ordenados(inventario):
+    return sorted(inventario.locais.all(), key=chave_local)

@@ -1,7 +1,8 @@
 {% load static patrimonio %}<!DOCTYPE html>
 <html lang="pt-br"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{% block titulo %}Patrimônio{% endblock %} · Patrimônio do MRE</title>
-<link rel="stylesheet" href="{% static 'inventario/app.css' %}"></head>
+<link rel="stylesheet" href="{% static 'inventario/app.css' %}">
+<script src="{% static 'inventario/local3.js' %}" defer></script></head>
 <body>
 <header class="topo">
   <a class="marca" href="{% url 'inicio' %}">Patrimônio do MRE</a>

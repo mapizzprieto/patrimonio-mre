@@ -2,7 +2,7 @@ import re
 
 from django import forms
 
-from .locais import escolhas
+from .locais import ordenados
 from django.core.exceptions import ValidationError
 
 from .models import Conta, Inventario, Local, Numero, Vinculo
@@ -36,13 +36,36 @@ def faixas_para_numeros(texto):
     return numeros
 
 
+class LocalSelect(forms.Select):
+    """Select de local com prédio/andar/sala nos atributos, para a escolha em três etapas (local3.js)."""
+
+    def __init__(self, *a, **kw):
+        super().__init__(*a, **kw)
+        self.attrs["class"] = "local3"
+        self.dados = {}
+
+    def create_option(self, name, value, label, selected, index, subindex=None, attrs=None):
+        o = super().create_option(name, value, label, selected, index, subindex, attrs)
+        d = self.dados.get(str(value))
+        if d:
+            o["attrs"].update({"data-p": d.predio, "data-a": d.andar, "data-s": d.sala})
+        return o
+
+
+def campo_local(campo, inventario):
+    locais = ordenados(inventario)
+    campo.widget = LocalSelect()
+    campo.widget.dados = {str(l.pk): l for l in locais}
+    campo.choices = [("", "—")] + [(l.pk, str(l)) for l in locais]
+
+
 class _Comuns(forms.Form):
     def __init__(self, *args, inventario=None, **kw):
         super().__init__(*args, **kw)
         self.inventario = inventario
         self.fields["local"].queryset = inventario.locais.all() if inventario else Local.objects.none()
         if inventario:
-            self.fields["local"].choices = escolhas(inventario)
+            campo_local(self.fields["local"], inventario)
 
     data = forms.DateField(label="Data de incorporação", widget=DATA)
     expediente = forms.CharField(label="Expediente de incorporação", max_length=255)
@@ -194,7 +217,7 @@ class VinculoEditForm(forms.ModelForm):
         v = self.instance
         inv = v.numero.inventario
         self.fields["local"].queryset = inv.locais.all()
-        self.fields["local"].choices = escolhas(inv)
+        campo_local(self.fields["local"], inv)
         self._local_antes, self._unidade_antes = v.local_id, v.unidade_id
         if inv.usa_unidades and pode_alterar_conta:  # carga patrimonial: só a CPAT
             self.fields["unidade"].queryset = inv.unidades.filter(ativa=True).order_by("sigla")

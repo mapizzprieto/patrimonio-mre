@@ -136,3 +136,6 @@ details.inline{display:inline-block}
 .btn.grande{font-size:1.1rem;padding:.6rem 1.6rem}
 .ajuda-teclado{font-size:.8rem;margin:.4rem 0 0}
 #camera.camera-compacta video{max-height:32vh;object-fit:cover}
+.local3-caixa{display:flex;flex-wrap:wrap;gap:.6rem;align-items:flex-end}
+.local3-caixa label{display:flex;flex-direction:column;gap:.2rem;font-size:.85rem;min-width:10rem}
+.local3-caixa select,.local3-caixa input{min-width:10rem}
