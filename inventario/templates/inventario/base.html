@@ -13,13 +13,13 @@
   <nav class="menu">
     <a href="{% url 'inicio' %}" class="{% if rota == 'inicio' %}ativo{% endif %}"><svg class="ic"><use href="#i-domain"/></svg> Postos e inventários</a>
     {% meus_postos user as mp %}{% for p in mp %}<a href="{% url 'posto' p.pk %}" class="sub"><svg class="ic"><use href="#i-apartment"/></svg> {{ p }}</a>{% endfor %}
-    {% inventarios_com_unidades as icu %}{% for i in icu %}<a href="{% url 'campanhas' i.pk %}" class="{% if rota == 'campanhas' and inv.pk == i.pk %}ativo{% endif %}"><svg class="ic"><use href="#i-done_all"/></svg> Inventário anual{% if icu|length > 1 %} – {{ i.posto }}{% endif %}</a>{% endfor %}
     {% if inv %}
     <div class="sep"></div>
     <div class="menu-tit">{{ inv.posto }} – {{ inv.nome }}</div>
     <a href="{% url 'inventario' inv.pk %}" class="{% if rota == 'inventario' or rota == 'ficha' %}ativo{% endif %}"><svg class="ic"><use href="#i-list_alt"/></svg> Bens</a>
     <a href="{% url 'locais' inv.pk %}" class="{% if rota == 'locais' %}ativo{% endif %}"><svg class="ic"><use href="#i-location_on"/></svg> Locais</a>
-    {% if inv.usa_unidades %}<a href="{% url 'unidades' inv.pk %}" class="{% if rota == 'unidades' %}ativo{% endif %}"><svg class="ic"><use href="#i-groups"/></svg> Unidades</a>{% endif %}
+    {% if inv.usa_unidades %}<a href="{% url 'unidades' inv.pk %}" class="{% if rota == 'unidades' %}ativo{% endif %}"><svg class="ic"><use href="#i-groups"/></svg> Unidades</a>
+    <a href="{% url 'campanhas' inv.pk %}" class="{% if rota == 'campanhas' or rota == 'relatorio_unidade' or rota == 'coleta_unidade' or rota == 'processar_relatorio' or rota == 'compliance' or rota == 'enviar_relatorio' %}ativo{% endif %}"><svg class="ic"><use href="#i-done_all"/></svg> Inventário físico anual</a>{% endif %}
     <a href="{% url 'verificacoes' inv.pk %}" class="{% if rota == 'verificacoes' or rota == 'verificacao' or rota == 'coleta' %}ativo{% endif %}"><svg class="ic"><use href="#i-fact_check"/></svg> Verificações</a>
     <a href="{% url 'problemas' inv.pk %}" class="{% if rota == 'problemas' %}ativo{% endif %}"><svg class="ic"><use href="#i-warning"/></svg> Problemas</a>
     {% endif %}

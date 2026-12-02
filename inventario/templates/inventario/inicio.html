@@ -1,56 +1,65 @@
-{% extends "inventario/base.html" %}{% block titulo %}Postos e inventários{% endblock %}
+{% extends "inventario/base.html" %}{% load patrimonio %}{% block titulo %}Postos e inventários{% endblock %}
 {% block conteudo %}
 <h1>Postos e inventários</h1>
-{% load patrimonio %}{% inventarios_anuais user as anuais %}{% for inv_a in anuais %}<p class="aviso">Você é inventariante de unidade(s) do inventário <b>{{ inv_a }}</b>. <a href="{% url 'campanhas' inv_a.pk %}">Ir para o inventário físico anual</a></p>{% endfor %}{% if user|sem_perfil %}<p class="aviso">Seu usuário ainda não tem perfil de acesso: você pode consultar todos os inventários, mas não alterá-los. <a href="{% url 'solicitar_acesso' %}">Solicitar perfil de acesso</a></p>{% endif %}
+{% inventarios_anuais user as anuais %}{% for inv_a in anuais %}<p class="aviso">Você é inventariante de unidade(s) do inventário <b>{{ inv_a }}</b>. <a href="{% url 'campanhas' inv_a.pk %}">Ir para o inventário físico anual</a></p>{% endfor %}
+{% if user|sem_perfil %}<p class="aviso">Seu usuário ainda não tem perfil de acesso: você pode consultar todos os inventários, mas não alterá-los. <a href="{% url 'solicitar_acesso' %}">Solicitar perfil de acesso</a></p>{% endif %}
 {% if postos_sem_chancelaria %}<p class="aviso">Postos sem inventário "Chancelaria": {% for p in postos_sem_chancelaria %}<a href="{% url 'posto' p.pk %}">{{ p }}</a>{% if not forloop.last %}, {% endif %}{% endfor %}.</p>{% endif %}
-{% if meus_inventarios %}<h2>Sob sua responsabilidade</h2>
-{% include "inventario/_tabela_inventarios.html" with inventarios=meus_inventarios mostrar_posto=1 %}{% endif %}
 
-<h2>Buscar bens em todos os postos</h2>
-<form class="filtros" method="get"><label>Bens ativos<input type="search" name="q" value="{{ termo }}" placeholder="descrição ou nome do posto"></label><button class="btn">Buscar</button></form>
+{% if sere %}<a class="cartao destaque" href="{% url 'posto' sere.posto.pk %}">
+  <span class="resumo-icone"><svg class="ic"><use href="#i-domain"/></svg></span>
+  <span class="destaque-txt"><b>SERE</b><span class="mudo">Secretaria de Estado das Relações Exteriores · {{ sere.posto.cidade|default:"Brasília" }}</span></span>
+  <span class="campo-v"><span class="r">Inventários</span><span class="v">{{ sere.inventarios }}</span></span>
+  <span class="campo-v"><span class="r">Bens ativos</span><span class="v">{{ sere.ativos }}</span></span>
+  <svg class="ic seta"><use href="#i-chevron_right"/></svg>
+</a>{% endif %}
+
+{% if meus_postos %}<h2>Meus postos</h2>
+<div class="tabela"><table><tr><th>Posto</th><th class="so-largo">Cidade</th><th class="num">Inventários</th><th class="num">Bens ativos</th></tr>
+{% for r in meus_postos %}<tr><td><a href="{% url 'posto' r.posto.pk %}">{{ r.posto }}</a></td><td class="so-largo mudo">{{ r.posto.cidade|default:"—" }}{% if r.posto.pais %}, {{ r.posto.pais }}{% endif %}</td><td class="num">{{ r.inventarios }}</td><td class="num">{{ r.ativos }}</td></tr>{% endfor %}
+</table></div>{% endif %}
+
+<h2>Postos no exterior</h2>
+<form class="filtros" onsubmit="return false"><label>Buscar posto, cidade ou país<input type="search" id="filtro-postos" placeholder="ex.: Londres, Japão, Lima"></label><span class="mudo" id="qtd-postos"></span></form>
+<div id="continentes">
+{% for c in continentes %}<details class="cartao continente">
+  <summary><b>{{ c.nome }}</b> <span class="mudo">· {{ c.postos }} posto{{ c.postos|pluralize }} · {{ c.ativos }} bens ativos</span></summary>
+  <div class="tabela"><table>
+  <tr><th>Posto</th><th class="so-largo">Cidade</th><th class="num">Inventários</th><th class="num">Bens ativos</th></tr>
+  {% for pa in c.paises %}<tr class="grupo-pais"><td colspan="4">{{ pa.pais|default:"País não informado" }}</td></tr>
+  {% for r in pa.postos %}<tr class="linha-posto" data-busca="{{ r.posto.nome|lower }} {{ r.posto.cidade|lower }} {{ pa.pais|lower }}"><td><a href="{% url 'posto' r.posto.pk %}">{{ r.posto }}</a></td><td class="so-largo mudo">{{ r.posto.cidade|default:"—" }}</td><td class="num">{{ r.inventarios }}</td><td class="num">{{ r.ativos }}</td></tr>{% endfor %}{% endfor %}
+  </table></div>
+</details>{% empty %}<p class="mudo">Nenhum posto no exterior cadastrado.</p>{% endfor %}
+</div>
+
+<details class="cartao" {% if resultados is not None %}open{% endif %}><summary><b>Buscar bens em todos os postos</b></summary>
+<form class="filtros" method="get" style="margin-top:.7rem"><label>Bens ativos<input type="search" name="q" value="{{ termo }}" placeholder="descrição ou nome do posto"></label><button class="btn">Buscar</button></form>
 {% if resultados is not None %}
 <div class="tabela"><table><tr><th>Posto</th><th>Inventário</th><th class="num">Nº</th><th>Descrição</th><th>Conta</th></tr>
 {% for v in resultados %}<tr><td>{{ v.numero.inventario.posto }}</td><td>{{ v.numero.inventario.nome }}</td><td class="num">{{ v.numero.numero }}</td><td><a href="{% url 'ficha' v.pk %}">{{ v.descricao|truncatechars:80 }}</a></td><td>{{ v.bem.conta.codigo }}</td></tr>
 {% empty %}<tr><td colspan="5" class="mudo">Nada encontrado.</td></tr>{% endfor %}</table></div>
 {% if resultados|length == 200 %}<p class="mudo">Mostrando os primeiros 200 resultados.</p>{% endif %}
 {% endif %}
-
-<h2>Todos os inventários</h2>
-<form class="filtros" id="f-locais" onsubmit="return false">
-  <label>Continente<select id="sel-continente"><option value="">Todos</option></select></label>
-  <label>País<select id="sel-pais"><option value="">Todos</option></select></label>
-  <label>Cidade<select id="sel-cidade"><option value="">Todas</option></select></label>
-  <label>Posto ou inventário<input type="search" id="filtro-inv" placeholder="ex.: Londres, Residência"></label>
-  <span class="mudo" id="qtd-inv"></span>
-</form>
-<div id="todos">{% include "inventario/_tabela_inventarios.html" with mostrar_posto=1 %}</div>
+</details>
 <script>
 (function(){
-  const linhas = [...document.querySelectorAll('#todos tr[data-continente]')];
-  const sc = document.getElementById('sel-continente'), sp = document.getElementById('sel-pais'),
-        sd = document.getElementById('sel-cidade'), txt = document.getElementById('filtro-inv');
-  const uniq = arr => [...new Set(arr.filter(Boolean))].sort((a, b) => a.localeCompare(b, 'pt'));
-  function preencher(sel, valores, rotulo){
-    const atual = sel.value;
-    sel.innerHTML = `<option value="">${rotulo}</option>` + valores.map(v => `<option>${v}</option>`).join('');
-    if (valores.includes(atual)) sel.value = atual;
-  }
-  const passa = (l, c, p, d) => (!c || l.dataset.continente === c) && (!p || l.dataset.pais === p) && (!d || l.dataset.cidade === d);
-  function atualizar(){
-    const c = sc.value;
-    preencher(sp, uniq(linhas.filter(l => passa(l, c)).map(l => l.dataset.pais)), 'Todos');
-    preencher(sd, uniq(linhas.filter(l => passa(l, c, sp.value)).map(l => l.dataset.cidade)), 'Todas');
-    const t = txt.value.toLowerCase(); let n = 0;
-    linhas.forEach(l => {
-      const ok = passa(l, c, sp.value, sd.value) && (!t || l.textContent.toLowerCase().includes(t));
-      l.style.display = ok ? '' : 'none'; if (ok) n++;
+  const campo = document.getElementById("filtro-postos");
+  const norm = t => (t || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();
+  function filtrar(){
+    const t = norm(campo.value); let total = 0;
+    document.querySelectorAll("details.continente").forEach(d => {
+      let n = 0, cab = null, cabTem = false;
+      d.querySelectorAll("tr.grupo-pais, tr.linha-posto").forEach(tr => {
+        if (tr.classList.contains("grupo-pais")){ if (cab) cab.hidden = !cabTem; cab = tr; cabTem = false; return; }
+        const ok = !t || norm(tr.dataset.busca).includes(t);
+        tr.hidden = !ok; if (ok){ n++; cabTem = true; }
+      });
+      if (cab) cab.hidden = !cabTem;
+      d.hidden = t && !n; if (t) d.open = n > 0;
+      total += n;
     });
-    document.getElementById('qtd-inv').textContent = `${n} inventário(s)`;
+    document.getElementById("qtd-postos").textContent = t ? `${total} posto(s)` : "";
   }
-  preencher(sc, uniq(linhas.map(l => l.dataset.continente)), 'Todos');
-  [sc, sp, sd].forEach(s => s.addEventListener('change', atualizar));
-  txt.addEventListener('input', atualizar);
-  atualizar();
+  campo.addEventListener("input", filtrar);
 })();
 </script>
 {% endblock %}

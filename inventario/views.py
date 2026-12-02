@@ -146,10 +146,31 @@ def inicio(request):
         resultados = qs.filter(busca).filter(q_ativo()).order_by("numero__inventario__posto__nome",
                                                                    "numero__inventario__nome", "numero__numero")[:200]
     meus = set(postos_que_opera(request.user).values_list("pk", flat=True)) if not eh_cpat(request.user) else set()
-    inventarios = list(_resumo_inventarios(Posto.objects.all()))
+    # resumo por posto: nº de inventários e bens ativos somados
+    por_posto = {}
+    for i in _resumo_inventarios(Posto.objects.all()):
+        r = por_posto.setdefault(i.posto_id, {"posto": i.posto, "inventarios": 0, "ativos": 0})
+        r["inventarios"] += 1
+        r["ativos"] += i.ativos
+    for p in Posto.objects.exclude(pk__in=list(por_posto)):
+        por_posto[p.pk] = {"posto": p, "inventarios": 0, "ativos": 0}
+    linhas = sorted(por_posto.values(), key=lambda r: (r["posto"].pais or "~", r["posto"].nome))
+    sere = [r for r in linhas if r["posto"].nome == "SERE"]
+    ordem = [c for c, _ in Posto.Continente.choices]
+    continentes = []
+    for c, rotulo in list(Posto.Continente.choices) + [("", "Sem continente informado")]:
+        doc = [r for r in linhas if r["posto"].nome != "SERE" and (r["posto"].continente or "") == c]
+        if not doc:
+            continue
+        paises = []
+        for r in doc:
+            if not paises or paises[-1]["pais"] != (r["posto"].pais or ""):
+                paises.append({"pais": r["posto"].pais or "", "postos": []})
+            paises[-1]["postos"].append(r)
+        continentes.append({"nome": rotulo, "postos": len(doc), "ativos": sum(r["ativos"] for r in doc), "paises": paises})
     return render(request, "inventario/inicio.html", {
-        "meus_inventarios": [i for i in inventarios if i.posto_id in meus],
-        "inventarios": inventarios,
+        "sere": sere[0] if sere else None, "continentes": continentes,
+        "meus_postos": [r for r in linhas if r["posto"].pk in meus],
         "postos_sem_chancelaria": [p for p in Posto.objects.all() if p.falta_chancelaria] if eh_cpat(request.user) else [],
         "termo": termo, "resultados": resultados})
 

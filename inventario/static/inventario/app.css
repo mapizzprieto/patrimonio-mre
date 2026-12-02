@@ -257,3 +257,14 @@ html[data-tema=escuro] .faixa-opcoes{color:#f2df9e}
 .coleta .mais-opcoes label.check{display:block}
 .coleta .mais-opcoes label.check input{margin-right:.35rem}
 @media (max-width:900px){body.modo-coleta .coleta-cab .acoes-cab{display:none}}
+/* ---------- página inicial */
+a.cartao.destaque{display:flex;align-items:center;gap:1.4rem;text-decoration:none;color:var(--texto)}
+a.cartao.destaque:hover{border-color:#b9cdf3}
+.destaque-txt{display:flex;flex-direction:column;flex:1}.destaque-txt b{font-size:1.2rem;color:var(--azul2)}
+a.cartao.destaque .campo-v{display:flex;flex-direction:column;min-width:7rem}
+a.cartao.destaque .seta{color:var(--suave)}
+details.continente{padding:0;overflow:hidden}
+details.continente>summary{padding:.85rem 1.2rem;cursor:pointer}
+details.continente .tabela{border:0;border-top:1px solid var(--borda);border-radius:0}
+tr.grupo-pais td{background:var(--fundo);font-weight:600;font-size:.82rem;color:var(--suave);padding:.35rem .7rem}
+@media (max-width:700px){a.cartao.destaque{flex-wrap:wrap;gap:.8rem}a.cartao.destaque .resumo-icone{display:none}}

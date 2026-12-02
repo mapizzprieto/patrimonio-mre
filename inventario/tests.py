@@ -188,7 +188,7 @@ class TelasUsuarioTests(Base):
 
     def test_todos_consultam_tudo_mas_so_alteram_o_seu(self):
         r = self.get("inicio")
-        self.assertContains(r, "Sob sua responsabilidade")
+        self.assertContains(r, "Meus postos")
         self.assertContains(r, "E Seul")
         v_seul = self.novo()
         self.assertEqual(self.get("inventario", self.seul.pk).status_code, 200)
