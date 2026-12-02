@@ -9,6 +9,7 @@ from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from . import locais as lc
+from .views import _escolha
 from . import verificacao as vf
 from .acesso import exigir_operacao, pode_operar
 from .models import Inventario, Leitura, Local, SemEtiqueta, Verificacao, Vinculo
@@ -126,7 +127,7 @@ def coleta(request, pk):
     inv = verif.inventario
     if request.method == "POST":  # novo local
         try:
-            local = vf.obter_local(inventario=inv, predio=request.POST.get("predio"), andar=request.POST.get("andar"),
+            local = vf.obter_local(inventario=inv, predio=_escolha(request.POST, "predio"), andar=_escolha(request.POST, "andar"),
                                    sala=request.POST.get("sala"))
         except ValidationError as e:
             messages.error(request, _msg_erro(e))
@@ -142,7 +143,7 @@ def coleta(request, pk):
         qs = qs.filter(local=local) if local else qs.filter(usuario=request.user)
         recentes = [_json_leitura(l) for l in qs[:30]]
     return render(request, "inventario/coleta.html", {
-        "verif": verif, "inv": inv, "local": local, "locais": inv.locais.exists(), "grupos_locais": lc.escolhas(inv)[1:], "pronto": pronto,
+        "verif": verif, "inv": inv, "local": local, "locais": inv.locais.exists(), "grupos_locais": lc.escolhas(inv)[1:], "estrutura": lc.estrutura(inv), "pronto": pronto,
         "predios": sorted({l.predio for l in inv.locais.all() if l.predio}),
         "recentes": recentes, "estados": Vinculo.Estado.choices,
         "inventarios_posto": [{"id": i.pk, "nome": str(i)} for i in inv.posto.inventarios.exclude(pk=inv.pk)],

@@ -105,15 +105,27 @@ def _sem_acento(t):
     return "".join(c for c in t if not unicodedata.combining(c))
 
 
+def _chave_campo(campo, valor):
+    """Chave de comparação de prédio/andar/sala: ignora maiúsculas, acentos e espaços; para andar,
+    '6', '6º', '6o andar' e '6º andar' são o mesmo; para sala, 'Sala 627' e '627' são a mesma."""
+    k = _sem_acento(valor)
+    if campo == "andar":
+        o = ordem_andar(valor)
+        return ("andar", o[0], o[1]) if o[0] in (1, 2, 3, 4) else k
+    if campo == "sala":
+        return re.sub(r"^sala\s+", "", k)
+    return k
+
+
 def grafia_existente(inventario, campo, valor, **filtro):
-    """Devolve a grafia já cadastrada de um prédio/andar/sala igual a 'valor' sem considerar maiúsculas,
-    acentos e espaços ('palacio  itamaraty' → 'Palácio Itamaraty'); senão, o próprio valor arrumado."""
+    """Devolve a grafia já cadastrada equivalente a 'valor' ('palacio  itamaraty' → 'Palácio Itamaraty';
+    '6' → '6º andar'; 'Sala 627' → '627'); se não houver, o próprio valor arrumado."""
     valor = " ".join((valor or "").split())
     if not valor:
         return ""
-    alvo = _sem_acento(valor)
+    alvo = _chave_campo(campo, valor)
     for existente in inventario.locais.filter(**filtro).values_list(campo, flat=True).distinct():
-        if _sem_acento(existente) == alvo:
+        if existente and _chave_campo(campo, existente) == alvo:
             return existente
     return valor
 

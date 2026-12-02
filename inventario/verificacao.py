@@ -53,12 +53,11 @@ def abrir(*, inventario, usuario, observacoes="", tipo=Verificacao.Tipo.COMPLETO
 
 
 def obter_local(*, inventario, predio="", andar="", sala):
-    sala = (sala or "").strip()
-    if not sala:
+    """Sala existente ou nova; prédio, andar e sala equivalentes aos já cadastrados reaproveitam a grafia existente."""
+    from .locais import criar_local
+    if not (sala or "").strip():
         raise ValidationError("Informe ao menos a sala.")
-    local, _ = Local.objects.get_or_create(inventario=inventario, predio=(predio or "").strip(),
-                                           andar=(andar or "").strip(), sala=sala)
-    return local
+    return criar_local(inventario, predio, andar, sala)
 
 
 # ---------------------------------------------------------------- coleta

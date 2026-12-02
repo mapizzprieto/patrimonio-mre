@@ -929,3 +929,16 @@ class CampanhaTests(Base):
         vf.desfazer_leitura(leit)
         self.refresh(self.a)
         self.assertEqual((self.a.local, self.a.unidade, self.a.nao_localizado_desde), (self.x, self.y, date(2026, 3, 1)))
+
+
+class GrafiaLocalTests(Base):
+    def test_reaproveita_andar_e_sala_equivalentes(self):
+        from .locais import criar_local
+        from .models import Local
+        inv = self.londres
+        Local.objects.create(inventario=inv, predio="Anexo I", andar="6º andar", sala="634")
+        l = criar_local(inv, "anexo i", "6", "Sala 634")
+        self.assertEqual((l.predio, l.andar, l.sala), ("Anexo I", "6º andar", "634"))
+        l2 = criar_local(inv, "Anexo I", "6o andar", "Sala 627")
+        self.assertEqual((l2.andar, l2.sala), ("6º andar", "Sala 627"))
+        self.assertEqual(inv.locais.count(), 2)

@@ -9,11 +9,31 @@
 <details class="cartao" {% if not pronto %}open{% endif %}>
 <summary><b>Local:</b> {% if local %}{{ local }}{% elif verif.parcial %}não definido (o local dos bens não será alterado){% else %}escolha onde você está{% endif %}</summary>
 {% if locais %}<form method="get" class="filtros" style="margin-top:.6rem"><label>Locais já cadastrados<select name="local" onchange="this.form.submit()"><option value="">{% if verif.parcial %}— sem local definido —{% else %}—{% endif %}</option>{% for rotulo, salas in grupos_locais %}<optgroup label="{{ rotulo }}">{% for pk, sala in salas %}<option value="{{ pk }}" {% if pk == local.pk %}selected{% endif %}>{{ sala }}</option>{% endfor %}</optgroup>{% endfor %}</select></label></form>{% endif %}
-<form method="post" class="filtros">{% csrf_token %}
-<label>Prédio<input name="predio" list="predios" value="{{ local.predio|default:'' }}" placeholder="ex.: Anexo I"><datalist id="predios">{% for p in predios %}<option value="{{ p }}">{% endfor %}</datalist></label>
-<label>Andar<input name="andar" value="{{ local.andar|default:'' }}" placeholder="ex.: 6º andar"></label>
-<label>Sala<input name="sala" required placeholder="ex.: Sala 629"></label>
+<form method="post" class="filtros" id="f-novo-local">{% csrf_token %}
+<p class="mudo" style="width:100%;margin:.6rem 0 0">Sala que ainda não está cadastrada: escolha o prédio e o andar existentes e digite só a sala.</p>
+<label>Prédio<select name="predio" id="nl-predio"></select><input name="predio_novo" placeholder="novo prédio" hidden></label>
+<label>Andar<select name="andar" id="nl-andar"></select><input name="andar_novo" placeholder="novo andar" hidden></label>
+<label>Sala<input name="sala" required placeholder="ex.: 629"></label>
 <button class="btn sec">Usar este local</button></form>
+{{ estrutura|json_script:"dados-estrutura" }}
+<script>
+(function(){
+  const EST = JSON.parse(document.getElementById('dados-estrutura').textContent);
+  const sp = document.getElementById('nl-predio'), sa = document.getElementById('nl-andar');
+  const encher = (sel, lista, vazio, atual) => {
+    sel.innerHTML = ''; sel.add(new Option(vazio, ''));
+    lista.filter(Boolean).forEach(v => sel.add(new Option(v, v)));
+    sel.add(new Option('outro…', '__novo__'));
+    if (atual && lista.includes(atual)) sel.value = atual;
+    sel.nextElementSibling.hidden = sel.value !== '__novo__';
+  };
+  const andares = () => sp.value === '__novo__' ? [] : (EST[sp.value] || []);
+  encher(sp, Object.keys(EST), '(sem prédio)', "{{ local.predio|default:''|escapejs }}");
+  encher(sa, andares(), '(sem andar)', "{{ local.andar|default:''|escapejs }}");
+  sp.onchange = () => { sp.nextElementSibling.hidden = sp.value !== '__novo__'; encher(sa, andares(), '(sem andar)', ''); };
+  sa.onchange = () => { sa.nextElementSibling.hidden = sa.value !== '__novo__'; };
+})();
+</script>
 </details>
 
 {% if pronto %}
