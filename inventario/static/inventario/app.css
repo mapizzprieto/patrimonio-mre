@@ -139,3 +139,5 @@ details.inline{display:inline-block}
 .local3-caixa{display:flex;flex-wrap:wrap;gap:.6rem;align-items:flex-end}
 .local3-caixa label{display:flex;flex-direction:column;gap:.2rem;font-size:.85rem;min-width:10rem}
 .local3-caixa select,.local3-caixa input{min-width:10rem}
+.lido{background:#e8f5e9;border:1px solid #9ccc9f;border-radius:6px;padding:.5rem .7rem;margin:.4rem 0}
+input.capturado{background:#e8f5e9;border-color:#2e7d32;font-weight:700}

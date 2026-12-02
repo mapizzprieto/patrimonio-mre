@@ -34,7 +34,9 @@
     {% if local %}<label class="mudo" style="display:block;margin-top:.4rem"><input type="checkbox" id="atualizar-local" checked> Registrar <b>{{ local }}</b> como local dos bens lidos</label>{% endif %}
     {% endif %}
   </form>
-  <div id="camera" hidden><video id="video" playsinline muted></video><p class="mudo" id="cam-status">Aponte para o código de barras.</p><button class="btn sec" type="button" id="b-fechar-camera">Fechar câmera</button></div>
+  <div id="camera" hidden><video id="video" playsinline muted></video><p class="mudo" id="cam-status">Aponte para o código de barras.</p>
+    <div id="lido" class="lido" hidden>Lido: <b id="lido-n"></b>. Confira e toque em <b>Registrar</b>. <button class="btn sec" type="button" id="b-ler-outro">Ler de novo</button></div>
+    <button class="btn sec" type="button" id="b-fechar-camera">Fechar câmera</button></div>
   <div id="pergunta" class="aviso" hidden></div>
   <div id="erro" class="erro" hidden></div>
 </div>
@@ -112,6 +114,7 @@
     if (res.situacao === "ja_lido") return perguntar(numero, res.leitura);
     aviso(res.leitura.classe === "ok"); cartao(res.leitura, true);
     input.value = ""; input.focus();
+    camera.ignorar(numero); voltarCamera();
   }
 
   function perguntar(numero, ant){
@@ -123,7 +126,7 @@
       <button class="lnk" data-d="">cancelar</button>`;
     p.hidden = false;
     p.querySelectorAll("button").forEach(b => b.onclick = () => {
-      p.hidden = true; if (b.dataset.d) ler(numero, b.dataset.d); else { input.value = ""; input.focus(); }
+      p.hidden = true; if (b.dataset.d) ler(numero, b.dataset.d); else { input.value = ""; input.focus(); voltarCamera(); }
     });
   }
 
@@ -142,10 +145,18 @@
   // ---- câmera (componente comum: static/inventario/leitor.js). Postos podem ter etiquetas de outros tipos.
   const camera = LeitorCamera({video: $("video"), status: $("cam-status"), zxing: {js: "{% static 'inventario/vendor/zxing-wasm-3.1.8-reader.js' %}", wasm: "{% static 'inventario/vendor/zxing-wasm-3.1.8-reader.wasm' %}"},
     formatos: ["code_128", "code_39", "code_93", "codabar", "ean_13", "ean_8", "itf", "upc_a", "upc_e"],
-    aoLer: n => { input.value = n; ler(n); }});
+    aoLer: n => {   // a câmera congela; o número fica no campo até o operador registrar ou pedir nova leitura
+      input.value = n; $("lido-n").textContent = n; $("lido").hidden = false; $("cam-status").hidden = true;
+      input.classList.add("capturado");
+    }});
+  function voltarCamera(){
+    $("lido").hidden = true; $("cam-status").hidden = false; input.classList.remove("capturado");
+    if (!$("camera").hidden) camera.retomar();
+  }
   const abrirCamera = () => { $("camera").hidden = false; camera.abrir(); };
   $("b-camera").onclick = abrirCamera;
-  $("b-fechar-camera").onclick = () => { camera.fechar(); $("camera").hidden = true; input.focus(); };
+  $("b-ler-outro").onclick = () => { input.value = ""; voltarCamera(); };
+  $("b-fechar-camera").onclick = () => { camera.fechar(); $("camera").hidden = true; voltarCamera(); input.focus(); };
 
   JSON.parse(document.getElementById("dados-recentes").textContent).reverse().forEach(l => cartao(l, true));
   document.querySelectorAll(".leitura.nova").forEach(e => e.classList.remove("nova"));

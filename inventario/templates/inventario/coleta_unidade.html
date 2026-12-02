@@ -91,7 +91,7 @@
   }
 
   function mostrar(c, jaLida){
-    pendente = c.numero; camera.pausar(true);
+    pendente = c.numero; camera.congelar();
     const ativo = c.situacao === "ativo";
     const aviso = {baixado: "pertence a um bem <b>baixado</b>", vago: "é um número <b>vago</b> (nunca usado)",
                    inexistente: "<b>não existe</b> no inventário — confira a etiqueta"}[c.situacao];
@@ -115,7 +115,7 @@
     input.value = ""; input.focus();
   }
 
-  function fecharPainel(){ pendente = null; painel.hidden = true; painel.innerHTML = ""; camera.pausar(false); input.focus(); }
+  function fecharPainel(){ pendente = null; painel.hidden = true; painel.innerHTML = ""; camera.retomar(); input.focus(); }
 
   async function responder(r, extra){
     if (!pendente) return;

@@ -7,19 +7,39 @@
   window.LeitorCamera = function(opts){
     // opts: {video, status, formatos: ["code_128", ...], zxing: {js, wasm}, aoLer: fn(numero)}
     const formatos = opts.formatos || ["code_128"];
-    let parar = null, ultimo = "", quando = 0, pausado = false;
+    let parar = null, ultimo = "", quando = 0, pausado = false, audio = null;
+    const ignorado = {n: "", ate: 0};   // número recém-registrado: a etiqueta ainda pode estar na frente da câmera
+
+    function bip(){   // aviso sonoro curto; o AudioContext é criado no toque em "Câmera" (exigência do iPhone)
+      try {
+        if (!audio) return;
+        const o = audio.createOscillator(), g = audio.createGain();
+        o.frequency.value = 1800; g.gain.value = 0.15;
+        o.connect(g); g.connect(audio.destination);
+        o.start(); o.stop(audio.currentTime + 0.12);
+      } catch (e) {}
+      if (navigator.vibrate) navigator.vibrate(80);
+    }
+
+    function congelar(){ pausado = true; try { opts.video.pause(); } catch (e) {} }
+    function retomar(){ pausado = false; if (parar) { try { opts.video.play(); } catch (e) {} } }
 
     function codigo(txt){
       const n = (txt || "").replace(/\D/g, "").replace(/^0+(?=\d)/, "");
       if (!n || pausado) return;
       const agora = Date.now();
+      if (n === ignorado.n && agora < ignorado.ate) return;
       if (n === ultimo && agora - quando < 3000) return;   // a mesma etiqueta continua na frente da câmera
       ultimo = n; quando = agora;
+      if (opts.congelarAoLer !== false) congelar();          // imagem parada até a leitura ser confirmada
+      bip();
       opts.aoLer(n);
     }
 
     async function abrir(){
       if (parar) return;
+      try { audio = audio || new (window.AudioContext || window.webkitAudioContext)(); audio.resume(); } catch (e) {}
+      pausado = false;
       const video = opts.video;
       try {
         if ("BarcodeDetector" in window){
@@ -82,7 +102,9 @@
     return {
       abrir,
       fechar(){ if (parar) parar(); parar = null; },
-      pausar(p){ pausado = p; },
+      pausar(p){ if (p) congelar(); else retomar(); },
+      congelar, retomar,
+      ignorar(n, ms){ ignorado.n = String(n).replace(/^0+(?=\d)/, ""); ignorado.ate = Date.now() + (ms || 20000); },
       ativa(){ return !!parar; },
     };
   };
