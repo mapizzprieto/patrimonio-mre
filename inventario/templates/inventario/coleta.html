@@ -97,7 +97,11 @@
       <span class="mudo">${esc(l.estado)} · ${esc(l.usuario)} ${esc(l.hora)}</span></div>
       <div>${esc(l.descricao) || '<span class="mudo">(sem bem registrado com este número neste inventário)</span>'}</div>
       ${PARCIAL && l.descricao ? `<div class="mudo">${l.alteracoes ? 'Alterado: ' + esc(l.alteracoes) : 'Sem alterações · local registrado: ' + esc(l.local_registrado)}</div>` : ''}
+      ${!PARCIAL && l.obs_registrada ? `<div class="mudo">Observações (aplicadas ao fim): ${esc(l.observacoes) || '<i>apagar</i>'}</div>` : ''}
+      <div class="obs-l" hidden><textarea rows="3">${esc(l.observacoes)}</textarea>
+        <button class="btn sec peq" data-a="salvar_obs">Salvar observações</button> <button class="lnk" data-a="cancelar_obs">cancelar</button></div>
       <div class="acoes-l">
+        ${l.pode_obs ? '<button class="lnk" data-a="obs">observações</button>' : ''}
         ${l.pode_nao_confere ? '<button class="lnk" data-a="nao_confere">não confere</button>' : ''}
         ${l.pode_outro ? '<button class="lnk" data-a="outro">etiqueta de outro inventário</button>' : ''}
         <button class="lnk" data-a="desfazer">desfazer</button></div>`;
@@ -107,7 +111,11 @@
 
   async function acao(l, a, el){
     let dados = {acao: a};
-    if (a === "nao_confere"){
+    const caixa = el.querySelector(".obs-l");
+    if (a === "obs"){ caixa.hidden = false; caixa.querySelector("textarea").focus(); return; }
+    if (a === "cancelar_obs"){ caixa.hidden = true; return; }
+    if (a === "salvar_obs"){ dados = {acao: "observacoes", texto: caixa.querySelector("textarea").value}; }
+    else if (a === "nao_confere"){
       const d = prompt(`Nº ${l.numero}: o que foi encontrado com esta etiqueta?`); if (d === null) return;
       dados.descricao = d;
     } else if (a === "outro"){

@@ -10,7 +10,7 @@ from django.views.decorators.http import require_POST
 
 from . import locais as lc
 from . import verificacao as vf
-from .acesso import exigir_operacao, pode_operar
+from .acesso import eh_cpat, exigir_operacao, pode_operar
 from .models import Inventario, Leitura, Local, SemEtiqueta, Verificacao, Vinculo
 
 
@@ -70,6 +70,7 @@ def verificacao(request, pk):
         "pode_aplicar": pode_operar(request.user, verif.inventario.posto) and not verif.aberta
                         and not verif.resultados_aplicados_em and not verif.parcial,
         "inventarios_posto": verif.inventario.posto.inventarios.exclude(pk=verif.inventario_id),
+        "cpat": eh_cpat(request.user),
     })
 
 
@@ -163,14 +164,17 @@ def _json_leitura(l):
         classe, rotulo = "alerta", f"BAIXADO em {v.data_baixa:%d/%m/%Y}"
     else:
         classe, rotulo = "ok", "Ativo"
-    alt = "; ".join(f"{ {'local_id': 'local', 'estado': 'estado', 'responsavel': 'responsável'}[c]}: {a['antes_txt']} → {a['depois_txt']}"
+    alt = "; ".join(f"{ {'local_id': 'local', 'estado': 'estado', 'responsavel': 'responsável', 'unidade_id': 'carga', 'observacoes': 'observações', 'nao_localizado_desde': 'situação'}.get(c, c)}: {a['antes_txt']} → {a['depois_txt']}"
                     for c, a in (l.alteracoes or {}).items())
     return {"id": l.pk, "numero": l.numero, "local": str(l.local or "—"), "descricao": v.descricao if v else "",
             "alteracoes": alt, "local_registrado": (v.onde or "—") if v else "",
             "resultado": l.resultado, "classe": classe, "rotulo": rotulo,
             "estado": l.get_estado_observado_display() or "", "usuario": str(l.usuario or ""),
             "hora": timezone.localtime(l.atualizado_em).strftime("%d/%m %H:%M"),
-            "pode_nao_confere": bool(v) and not l.nao_confere, "pode_outro": not l.outro_inventario}
+            "pode_nao_confere": bool(v) and not l.nao_confere,
+            "pode_obs": bool(v) and l.resultado == Leitura.Resultado.ATIVO and not l.nao_confere and not l.duplicata_de_id,
+            "observacoes": (l.observacoes if l.observacoes is not None else v.observacoes) if v else "",
+            "obs_registrada": l.observacoes is not None, "pode_outro": not l.outro_inventario}
 
 
 @login_required
@@ -207,6 +211,8 @@ def api_acao(request, pk):
             if request.POST.get("inventario", "").isdigit():
                 inv = get_object_or_404(Inventario, pk=request.POST["inventario"])
             vf.marcar_outro_inventario(leitura, inv)
+        elif acao == "observacoes":
+            vf.registrar_observacoes(leitura, request.POST.get("texto", ""))
         elif acao == "desfazer":
             vf.desfazer_leitura(leitura)
             return JsonResponse({"removida": pk})

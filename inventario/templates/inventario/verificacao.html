@@ -15,18 +15,18 @@
 
 <h2>{{ n }}. {{ titulo }}</h2>
 {% if n == 3 %}<p class="mudo">Bens ativos do inventário ainda não lidos. Podem sair desta lista ao serem lidos ou identificados entre os bens sem etiqueta (lista 4).</p>{% endif %}
-{% if n == 1 and verif.parcial %}<p class="mudo">Bens lidos e reconhecidos. As correções de estado, local e responsável já foram aplicadas a cada leitura.</p>{% endif %}
+{% if n == 1 and verif.parcial %}<p class="mudo">Bens lidos e reconhecidos. As correções de local, estado, responsável e observações já foram aplicadas a cada leitura.</p>{% endif %}
 {% if n == 4 and not verif.parcial %}<p class="mudo">Os não identificados como algum bem da lista 3 são <b>incorporações pendentes</b> (bem nunca incorporado, ou baixado e não descartado).</p>{% endif %}
 <div class="tabela"><table>
 {% if n == 1 %}<tr><th class="num">Nº</th><th>Descrição</th><th>Lido em</th>{% if verif.parcial %}<th>Alterações aplicadas</th>{% else %}<th>Local registrado</th><th>Estado obs.</th>{% endif %}<th>Por</th></tr>
 {% for l in itens %}<tr><td class="num"><a href="{% url 'ficha' l.vinculo_id %}">{{ l.numero }}</a></td><td>{{ l.vinculo.descricao|truncatechars:80 }}</td><td>{{ l.local|default:"—" }}</td>
-{% if verif.parcial %}<td>{% for c, a in l.alteracoes.items %}{{ a.antes_txt }} → <b>{{ a.depois_txt }}</b>{% if not forloop.last %}<br>{% endif %}{% empty %}<span class="mudo">nenhuma</span>{% endfor %}</td>
-{% else %}<td class="mudo">{{ l.vinculo.onde|default:"—"|truncatechars:40 }}</td><td>{{ l.get_estado_observado_display|default:"—" }}</td>{% endif %}
-<td class="mudo">{{ l.usuario|default:"" }} {{ l.atualizado_em|date:"d/m H:i" }}</td></tr>
+{% if verif.parcial %}<td>{% for c, a in l.alteracoes.items %}<span class="mudo">{% if c == "local_id" %}Local{% elif c == "estado" %}Estado{% elif c == "responsavel" %}Responsável{% elif c == "unidade_id" %}Carga{% elif c == "observacoes" %}Observações{% else %}Situação{% endif %}:</span> {{ a.antes_txt }} → <b>{{ a.depois_txt }}</b>{% if not forloop.last %}<br>{% endif %}{% empty %}<span class="mudo">nenhuma</span>{% endfor %}</td>
+{% else %}<td class="mudo">{{ l.vinculo.onde|default:"—"|truncatechars:40 }}</td><td>{{ l.get_estado_observado_display|default:"—" }}{% if l.observacoes is not None %}<div class="mudo">Obs.: {{ l.observacoes|default:"(apagar)"|truncatechars:80 }}</div>{% endif %}</td>{% endif %}
+<td class="mudo">{{ l.usuario|default:"" }} {{ l.atualizado_em|date:"d/m H:i" }}{% if cpat %} <a class="lnk" href="{% url 'editar' l.vinculo_id %}?verificacao={{ verif.pk }}&lista={{ n }}">corrigir</a>{% endif %}</td></tr>
 {% empty %}<tr><td colspan="6" class="mudo">Nenhum item.</td></tr>{% endfor %}
 
 {% elif n == 3 %}<tr><th class="num">Nº</th><th>Descrição</th><th>Último local</th><th>Conta</th></tr>
-{% for v in itens %}<tr><td class="num"><a href="{% url 'ficha' v.pk %}">{{ v.numero.numero }}</a></td><td>{{ v.descricao|truncatechars:90 }}</td><td class="mudo">{{ v.onde|default:"—"|truncatechars:40 }}</td><td>{{ v.bem.conta.codigo }}</td></tr>
+{% for v in itens %}<tr><td class="num"><a href="{% url 'ficha' v.pk %}">{{ v.numero.numero }}</a></td><td>{{ v.descricao|truncatechars:90 }}</td><td class="mudo">{{ v.onde|default:"—"|truncatechars:40 }}</td><td>{{ v.bem.conta.codigo }}{% if cpat %} <a class="lnk" href="{% url 'editar' v.pk %}?verificacao={{ verif.pk }}&lista=3">corrigir</a>{% endif %}</td></tr>
 {% empty %}<tr><td colspan="4" class="mudo">Nenhum item.</td></tr>{% endfor %}
 
 {% elif n == 4 %}<tr><th>Local</th><th>Descrição</th><th>Estado</th><th>Identificação / resolução</th></tr>
@@ -44,7 +44,7 @@
 {% empty %}<tr><td colspan="4" class="mudo">Nenhum item.</td></tr>{% endfor %}
 
 {% elif n == 6 %}<tr><th class="num">Nº</th><th>Descrição registrada</th><th>O que foi encontrado</th><th>Local</th><th>Desfecho</th></tr>
-{% for l in itens %}<tr><td class="num"><a href="{% url 'ficha' l.vinculo_id %}">{{ l.numero }}</a></td><td>{{ l.vinculo.descricao|truncatechars:70 }}</td><td>{{ l.descricao_observada|default:"—" }}</td><td>{{ l.local|default:"—" }}</td><td>
+{% for l in itens %}<tr><td class="num"><a href="{% url 'ficha' l.vinculo_id %}">{{ l.numero }}</a></td><td>{{ l.vinculo.descricao|truncatechars:70 }}{% if cpat %} <a class="lnk" href="{% url 'editar' l.vinculo_id %}?verificacao={{ verif.pk }}&lista=6">corrigir</a>{% endif %}</td><td>{{ l.descricao_observada|default:"—" }}</td><td>{{ l.local|default:"—" }}</td><td>
   {% if l.desfecho %}{{ l.get_desfecho_display }}{% if l.resolucao %} – {{ l.resolucao }}{% endif %}{% if pode_operar %} <form method="post" action="{% url 'verificacao_acao' verif.pk %}" class="inline">{% csrf_token %}<input type="hidden" name="acao" value="reabrir"><input type="hidden" name="leitura" value="{{ l.pk }}"><input type="hidden" name="lista" value="6"><button class="lnk">reabrir</button></form>{% endif %}
   {% elif pode_operar %}<form method="post" action="{% url 'verificacao_acao' verif.pk %}" class="mini">{% csrf_token %}<input type="hidden" name="leitura" value="{{ l.pk }}"><input type="hidden" name="lista" value="6"><input name="nota" placeholder="nota (opcional)"><button class="btn sec" name="acao" value="confere">É o bem</button><button class="btn sec" name="acao" value="nao_confere_resolvido">Não é o bem</button></form>
   {% else %}<span class="pend">Pendente</span>{% endif %}</td></tr>
@@ -59,6 +59,7 @@
   {% elif pode_operar %}
   {% if n == 5 %}<form method="post" action="{% url 'verificacao_acao' verif.pk %}" class="mini">{% csrf_token %}<input type="hidden" name="acao" value="separar"><input type="hidden" name="leitura" value="{{ l.pk }}"><input type="hidden" name="lista" value="5"><input name="descricao" placeholder="descrição do item que perdeu a etiqueta"><button class="btn sec">Retirar etiqueta deste item</button></form>{% endif %}
   {% if n == 2 and l.vinculo_id %}<a class="lnk" href="{% url 'ficha' l.vinculo_id %}">abrir ficha (reincorporar)</a>{% endif %}
+  {% if cpat and l.vinculo_id and n != 2 %}<a class="lnk" href="{% url 'editar' l.vinculo_id %}?verificacao={{ verif.pk }}&lista={{ n }}">corrigir cadastro</a>{% endif %}
   <form method="post" action="{% url 'verificacao_acao' verif.pk %}" class="mini">{% csrf_token %}<input type="hidden" name="acao" value="resolver"><input type="hidden" name="leitura" value="{{ l.pk }}"><input type="hidden" name="lista" value="{{ n }}"><input name="nota" placeholder="resolução"><button class="btn sec">Registrar</button></form>
   {% else %}<span class="pend">Pendente</span>{% endif %}</td></tr>
 {% empty %}<tr><td colspan="5" class="mudo">Nenhum item.</td></tr>{% endfor %}

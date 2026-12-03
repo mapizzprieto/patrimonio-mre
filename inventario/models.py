@@ -470,6 +470,8 @@ class Leitura(models.Model):
     estado_observado = models.CharField(max_length=12, choices=Vinculo.Estado.choices, blank=True)
     nao_confere = models.BooleanField("não condiz com a descrição", default=False)
     descricao_observada = models.TextField("o que foi encontrado", blank=True)
+    observacoes = models.TextField("observações do bem", null=True, blank=True,
+                                   help_text="Texto completo do campo Observações após a leitura (vazio = não mexer).")
     desfecho = models.CharField(max_length=12, choices=Desfecho.choices, blank=True)
     outro_inventario = models.BooleanField("etiqueta de outro inventário", default=False)
     inventario_etiqueta = models.ForeignKey(Inventario, on_delete=models.PROTECT, null=True, blank=True,

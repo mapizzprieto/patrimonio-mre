@@ -511,12 +511,25 @@ def reincorporar(request, pk):
 def editar(request, pk):
     v = _vinculo(request, pk)
     form = f.VinculoEditForm(request.POST or None, instance=v, pode_alterar_conta=eh_cpat(request.user))
+    # correção feita pela CPAT a partir das listas de uma verificação: volta para a mesma lista
+    from .models import Verificacao
+    verif = None
+    if request.GET.get("verificacao", "").isdigit() and eh_cpat(request.user):
+        verif = Verificacao.objects.filter(pk=request.GET["verificacao"], inventario=v.numero.inventario).first()
     if request.method == "POST" and form.is_valid():
+        if verif:
+            form.instance._change_reason = f"Correção da CPAT na verificação de {verif.aberta_em:%d/%m/%Y}"
         form.save()
         messages.success(request, "Alterações salvas.")
+        if verif:
+            lista = request.GET.get("lista", "1")
+            return redirect(reverse("verificacao", args=[verif.pk]) + f"?lista={lista if lista.isdigit() else 1}")
         return redirect("ficha", v.pk)
+    resumo = [("Bem", f"nº {v.numero.numero}")]
+    if verif:
+        resumo.append(("Origem", f"{verif.get_tipo_display()} de {verif.aberta_em:%d/%m/%Y} (correção da CPAT)"))
     return _operacao(request, titulo="Editar bem", form=form, botao="Salvar", voltar=v, contexto=v.numero.inventario,
-                     resumo=[("Bem", f"nº {v.numero.numero}")], resumo_titulo="Bem")
+                     resumo=resumo, resumo_titulo="Bem")
 
 
 # ---------------------------------------------------------------- locais e de-para

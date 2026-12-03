@@ -176,6 +176,34 @@ def registrar_leitura(*, verificacao, local, numero, usuario, estado="", decisao
 
 
 @transaction.atomic
+def registrar_observacoes(leitura, texto):
+    """Altera ou acrescenta texto ao campo Observações do bem lido. Na verificação parcial vale na hora
+    (com desfazer); no inventário completo, ao aplicar os resultados."""
+    _exigir_aberta(leitura.verificacao)
+    if leitura.vinculo_id is None or leitura.resultado != R.ATIVO or leitura.nao_confere or leitura.duplicata_de_id:
+        raise ValidationError("Só é possível registrar observações de um bem ativo reconhecido na leitura.")
+    texto = (texto or "").strip()
+    leitura.observacoes = texto
+    leitura.save(update_fields=["observacoes"])
+    if not leitura.verificacao.parcial:
+        return
+    v = Vinculo.objects.select_for_update().get(pk=leitura.vinculo_id)
+    alt = dict(leitura.alteracoes or {})
+    antes = alt["observacoes"]["antes"] if "observacoes" in alt else v.observacoes
+    if texto == antes:
+        alt.pop("observacoes", None)
+    else:
+        resumo = lambda x: (x[:60] + "…") if len(x) > 60 else (x or "—")
+        alt["observacoes"] = {"antes": antes, "depois": texto, "antes_txt": resumo(antes), "depois_txt": resumo(texto)}
+    if v.observacoes != texto:
+        v.observacoes = texto
+        v._change_reason = f"Verificação parcial de {leitura.verificacao.aberta_em:%d/%m/%Y}"
+        v.save()
+    leitura.alteracoes = alt or None
+    leitura.save(update_fields=["alteracoes"])
+
+
+@transaction.atomic
 def desfazer_leitura(leitura):
     _exigir_aberta(leitura.verificacao)
     if leitura.duplicatas.exists():
@@ -401,7 +429,7 @@ def encerrar(verif, usuario):
 
 @transaction.atomic
 def aplicar_resultados(verif, usuario):
-    """Atualiza local e estado dos bens encontrados (lista 1) conforme a verificação. Uma vez só."""
+    """Atualiza local, estado e observações dos bens encontrados (lista 1) conforme a verificação. Uma vez só."""
     if verif.parcial:
         raise ValidationError("Na verificação parcial as correções são aplicadas a cada leitura.")
     if verif.aberta:
@@ -416,6 +444,8 @@ def aplicar_resultados(verif, usuario):
             v.local_id, mudou = l.local_id, True
         if l.estado_observado and v.estado != l.estado_observado:
             v.estado, mudou = l.estado_observado, True
+        if l.observacoes is not None and v.observacoes != l.observacoes:
+            v.observacoes, mudou = l.observacoes, True
         if mudou:
             v._change_reason = f"Verificação física de {verif.aberta_em:%d/%m/%Y}"
             v.save()

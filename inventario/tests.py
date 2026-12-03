@@ -1020,3 +1020,54 @@ class BaixaParcialTests(Base):
         v.refresh_from_db()
         self.assertIn("COM 604 PEÇAS", v.descricao)
         self.assertContains(self.client.get(reverse("ficha", args=[v.pk])), "Baixas parciais")
+
+
+class ObservacoesVerificacaoTests(VerificacaoParcialTests):
+    def test_parcial_aplica_na_hora_e_desfaz(self):
+        Vinculo.objects.filter(pk=self.mesa.pk).update(observacoes="antiga")
+        _, l = self.vf.registrar_leitura(verificacao=self.p, local=None, numero=1, usuario=self.op)
+        self.vf.registrar_observacoes(l, "antiga; pé solto")
+        self.mesa.refresh_from_db()
+        self.assertEqual(self.mesa.observacoes, "antiga; pé solto")
+        self.vf.registrar_observacoes(l, "pé solto")  # alterar de novo guarda o valor original
+        l.refresh_from_db()
+        self.assertEqual(l.alteracoes["observacoes"]["antes"], "antiga")
+        self.vf.desfazer_leitura(l)
+        self.mesa.refresh_from_db()
+        self.assertEqual(self.mesa.observacoes, "antiga")
+
+    def test_completo_aplica_ao_fim(self):
+        c = self.vf.abrir(inventario=self.londres, usuario=self.op)
+        _, l = self.vf.registrar_leitura(verificacao=c, local=self.sala, numero=2, usuario=self.op)
+        self.vf.registrar_observacoes(l, "encosto rasgado")
+        self.cad.refresh_from_db()
+        self.assertEqual(self.cad.observacoes, "")
+        self.vf.encerrar(c, self.op)
+        self.vf.aplicar_resultados(c, self.op)
+        self.cad.refresh_from_db()
+        self.assertEqual(self.cad.observacoes, "encosto rasgado")
+
+    def test_api_e_correcao_da_cpat_pelas_listas(self):
+        from django.contrib.auth.models import User
+        from django.urls import reverse
+        from .models import PerfilUsuario
+        _, l = self.vf.registrar_leitura(verificacao=self.p, local=None, numero=1, usuario=self.op)
+        self.client.force_login(self.op)
+        r = self.client.post(reverse("api_acao", args=[l.pk]), {"acao": "observacoes", "texto": "risco no tampo"})
+        self.assertIn("observações", r.json()["leitura"]["alteracoes"])
+        url = reverse("verificacao", args=[self.p.pk])
+        self.assertNotContains(self.client.get(url), "?verificacao=")  # operador não vê "corrigir"
+        cp = User.objects.create_user("cp", password="x")
+        PerfilUsuario.objects.create(usuario=cp, tipo="cpat")
+        self.client.force_login(cp)
+        self.assertContains(self.client.get(url), f"?verificacao={self.p.pk}")
+        ed = reverse("editar", args=[self.mesa.pk]) + f"?verificacao={self.p.pk}&lista=1"
+        self.assertContains(self.client.get(ed), "correção da CPAT")
+        dados = {k: v for k, v in self.client.get(ed).context["form"].initial.items() if v is not None}
+        dados.update(descricao="Mesa de reunião", estado="bom", conta=self.conta.pk, data_incorporacao="2024-01-10",
+                     expediente_incorporacao="MM 1", valor_inicial="100", local="", observacoes="risco no tampo")
+        r = self.client.post(ed, dados)
+        self.assertRedirects(r, url + "?lista=1")
+        self.mesa.refresh_from_db()
+        self.assertEqual(self.mesa.descricao, "Mesa de reunião")
+        self.assertIn("Correção da CPAT", self.mesa.history.first().history_change_reason)
