@@ -15,6 +15,9 @@ class Command(BaseCommand):
         parser.add_argument("--inventario", required=True, help='Nome do inventário, ex.: "Chancelaria"')
         parser.add_argument("--moeda", help="Código ISO; sobrepõe a célula E6")
         parser.add_argument("--relatorios", default="relatorios", help="Pasta de saída dos relatórios")
+        parser.add_argument("--cidade", help="Cidade do posto (preenchida se estiver vazia)")
+        parser.add_argument("--pais", help="País do posto (preenchido se estiver vazio)")
+        parser.add_argument("--continente", help='Ex.: "América Central e Caribe" (preenchido se estiver vazio)')
         parser.add_argument("--sem-chancelaria", action="store_true",
                             help="Posto que não exige inventário Chancelaria (SERE)")
 
@@ -24,6 +27,16 @@ class Command(BaseCommand):
                            exige_chancelaria=not o["sem_chancelaria"])
         except ErroImportacao as e:
             raise CommandError(str(e))
+        from inventario.models import Posto
+        posto = Posto.objects.get(nome=res.posto)
+        mudou = False
+        for campo in ("cidade", "pais", "continente"):
+            if o.get(campo) and not getattr(posto, campo):
+                setattr(posto, campo, o[campo])
+                mudou = True
+        if mudou:
+            posto.full_clean()
+            posto.save()
         pasta = Path(o["relatorios"])
         pasta.mkdir(parents=True, exist_ok=True)
         base = f"{res.posto} - {res.inventario}".replace("/", "-")
