@@ -1,6 +1,6 @@
 from django import template
 
-from ..acesso import eh_cpat, postos_que_opera
+from ..permissoes import eh_cpat, postos_que_opera
 from ..views import moeda as _moeda
 
 register = template.Library()
@@ -34,14 +34,14 @@ def solicitacoes_pendentes(user):
 
 @register.filter
 def sem_perfil(user):
-    from ..acesso import perfil
+    from ..permissoes import perfil
     return not user.is_superuser and perfil(user) is None
 
 
 @register.simple_tag
 def inventarios_anuais(user):
     """Inventários em que o usuário é inventariante de alguma unidade (não CPAT)."""
-    from ..acesso import perfil
+    from ..permissoes import perfil
     from ..models import Inventario
     p = perfil(user)
     if p is None or eh_cpat(user):
@@ -63,7 +63,7 @@ def iniciais(user):
 
 @register.filter
 def perfil_rotulo(user):
-    from ..acesso import perfil
+    from ..permissoes import perfil
     if eh_cpat(user):
         return "CPAT"
     p = perfil(user)

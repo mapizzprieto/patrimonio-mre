@@ -13,7 +13,7 @@ from django.views.decorators.http import require_POST
 
 from . import forms as f
 from . import services as s
-from .acesso import eh_cpat, exigir_operacao, pode_operar, postos_que_opera
+from .permissoes import eh_cpat, exigir_operacao, pode_operar, postos_que_opera
 from .models import Conta, Inventario, Numero, Posto, Vinculo
 
 POR_PAGINA = 50

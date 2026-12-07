@@ -10,7 +10,7 @@ from django.views.decorators.http import require_POST
 
 from . import locais as lc
 from . import verificacao as vf
-from .acesso import eh_cpat, exigir_operacao, pode_operar
+from .permissoes import eh_cpat, exigir_operacao, pode_operar
 from .models import Inventario, Leitura, Local, SemEtiqueta, Verificacao, Vinculo
 
 

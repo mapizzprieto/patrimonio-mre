@@ -7,7 +7,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 
 from . import unidades as un
-from .acesso import eh_cpat, exigir_cpat
+from .permissoes import eh_cpat, exigir_cpat
 from .models import Inventario, Unidade
 
 

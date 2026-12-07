@@ -12,7 +12,7 @@ from django.views.decorators.http import require_POST
 from . import campanha as cp
 from . import unidades as un
 from .locais import chave_local
-from .acesso import eh_cpat, exigir_cpat, pode_inventariar, unidades_que_inventaria
+from .permissoes import eh_cpat, exigir_cpat, pode_inventariar, unidades_que_inventaria
 from .models import Campanha, Local, Observacao, RelatorioUnidade, Unidade, Vinculo
 from .views_unidades import _inv
 

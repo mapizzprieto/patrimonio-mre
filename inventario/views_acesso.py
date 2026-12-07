@@ -9,8 +9,8 @@ from django.core.exceptions import PermissionDenied, ValidationError
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
 
-from . import acessos
-from .acesso import eh_cpat, perfil
+from . import pedidos_acesso as acessos
+from .permissoes import eh_cpat, perfil
 from .models import PerfilUsuario, Posto, SolicitacaoAcesso, Unidade
 
 

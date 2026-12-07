@@ -676,13 +676,13 @@ class AcessoTests(Base):
         self.assertEqual(self.client.get(reverse("incorporar", args=[self.seul.pk])).status_code, 403)
         # pedido de apoio a outro posto acrescenta, não substitui
         self.client.post(reverse("solicitar_acesso"), {"tipo": "operador", "postos": [self.seul.posto.pk], "justificativa": "apoio"})
-        from . import acessos
+        from . import pedidos_acesso as acessos
         acessos.aprovar(SolicitacaoAcesso.objects.get(situacao="pendente"), por=self.cpat)
         self.assertEqual(set(ana.perfil.postos.all()), {self.londres.posto, self.seul.posto})
 
     def test_recusa_exige_resposta_e_cpat_nao_e_rebaixado(self):
         from django.contrib.auth.models import User
-        from . import acessos
+        from . import pedidos_acesso as acessos
         u = User.objects.create_user("bia", password="x")
         sol = acessos.solicitar(usuario=u, tipo="operador", postos=[self.seul.posto], justificativa="x")
         with self.assertRaises(ValidationError):
