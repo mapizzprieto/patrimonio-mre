@@ -1150,3 +1150,10 @@ class ContabilidadeTests(Base):
         self.assertContains(r, "-0,75")
         r = self.client.get(reverse("contabilidade_efny"), {"mes": "2024-02"})
         self.assertContains(r, "CG Londres")  # posto não siafizado em GBP fica fora e é apontado
+        self.assertContains(r, "GBP – fora")
+        Posto.objects.filter(pk=self.seul.posto_id).update(siafizado=False)
+        r = self.client.get(reverse("contabilidade_efny"), {"mes": "2024-02"})
+        (seul,) = [x for x in r.context["resumo_postos"] if x["posto"].pk == self.seul.posto_id]
+        self.assertEqual((seul["ativos"], seul["saldo"], seul["ultima_movimentacao"]), (1, Decimal("100"), date(2024, 1, 10)))
+        self.assertEqual(seul["linhas"][0].pct, 100)
+        self.assertContains(r, "Contribuição de cada posto")

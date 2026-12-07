@@ -37,6 +37,51 @@ def _render(request, rel, contexto):
     return render(request, "inventario/contabilidade.html", contexto)
 
 
+def _resumo_postos(rel, postos, invs, fim):
+    """Para cada posto do consolidado: inventários, contribuição por conta e datas de atualização."""
+    from django.db.models import Max, Min
+    from .models import BaixaParcial
+    ids = [p.pk for p in postos]
+    mov = {}
+    for campo in ("data_incorporacao", "data_baixa"):
+        for r in (Vinculo.objects.filter(numero__inventario__posto__in=ids, numero__inventario__terceiros=False,
+                                         **{f"{campo}__lte": fim}).values("numero__inventario__posto")
+                  .annotate(m=Max(campo))):
+            k = r["numero__inventario__posto"]
+            mov[k] = max(filter(None, (mov.get(k), r["m"])))
+    for r in (BaixaParcial.objects.filter(vinculo__numero__inventario__posto__in=ids, data__lte=fim)
+              .values("vinculo__numero__inventario__posto").annotate(m=Max("data"))):
+        k = r["vinculo__numero__inventario__posto"]
+        mov[k] = max(filter(None, (mov.get(k), r["m"])))
+    # carga = registros criados pela importação (inclusão sem usuário); alteração = qualquer outro registro
+    from django.db.models import Q
+    h = Vinculo.history.filter(numero__inventario__posto__in=ids, numero__inventario__terceiros=False)
+    carga = Q(history_type="+", history_user__isnull=True, history_change_reason__isnull=True)
+    hist = {r["numero__inventario__posto"]: r for r in
+            h.filter(carga).values("numero__inventario__posto").annotate(primeira=Min("history_date"))}
+    for r in h.exclude(carga).values("numero__inventario__posto").annotate(ultima=Max("history_date")):
+        hist.setdefault(r["numero__inventario__posto"], {})["ultima"] = r["ultima"]
+    totais = {l.conta.pk: l for l in rel.linhas}
+    resumo = []
+    for p in postos:
+        linhas = rel.grupos.get(p.pk, [])
+        for l in linhas:
+            t = totais.get(l.conta.pk)
+            l.pct = (l.saldo_final / t.saldo_final * 100) if t and t.saldo_final else None
+            l.pct_depr = (l.depr_final / t.depr_final * 100) if t and t.depr_final else None
+            l.movimentacao = l.incorporacoes + l.transferencias - l.baixas - l.reavaliacoes
+        hp = hist.get(p.pk, {})
+        primeira, ultima = hp.get("primeira"), hp.get("ultima")
+        resumo.append({
+            "posto": p, "inventarios": [i for i in invs if i.posto_id == p.pk], "linhas": linhas,
+            "ativos": sum(l.bens_ativos for l in linhas), "saldo": sum((l.saldo_final for l in linhas), ct.ZERO),
+            "depr": sum((l.depr_final for l in linhas), ct.ZERO),
+            "ultima_movimentacao": mov.get(p.pk), "importado": primeira,
+            "ultima_alteracao": ultima,
+        })
+    return resumo
+
+
 def _navegacao(ini, mes):
     if not mes:
         return None, None
@@ -68,9 +113,11 @@ def contabilidade_efny(request):
     invs = Inventario.objects.filter(posto__siafizado=False, terceiros=False).select_related("posto")
     fora_moeda = [i for i in invs if i.moeda != "USD"]
     invs_ok = invs.filter(moeda="USD")
-    rel = ct.relatorio(Vinculo.objects.filter(numero__inventario__in=invs_ok), ini, fim)
+    rel = ct.relatorio(Vinculo.objects.filter(numero__inventario__in=invs_ok), ini, fim,
+                       agrupar=lambda v: v.numero.inventario.posto_id)
     ant, prox = _navegacao(ini, mes)
     return _render(request, rel, {
+        "resumo_postos": _resumo_postos(rel, Posto.objects.filter(siafizado=False).order_by("nome"), invs, fim),
         "titulo": "Contabilidade – EFNY (postos não siafizados)", "efny": True, "rel": rel, "ini": ini, "fim": fim,
         "mes": mes, "anterior": ant, "proximo": prox, "inventarios": invs_ok,
         "postos": Posto.objects.filter(siafizado=False).order_by("nome"),

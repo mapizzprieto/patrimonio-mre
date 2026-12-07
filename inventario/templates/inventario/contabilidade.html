@@ -18,7 +18,7 @@
 </form>
 
 {% if efny %}
-<p class="mudo">Soma de todos os inventários de {{ postos|length }} posto{{ postos|length|pluralize }} não siafizado{{ postos|length|pluralize }}{% if postos %}: {% for p in postos %}<a href="{% url 'posto' p.pk %}">{{ p }}</a>{% if not forloop.last %}, {% endif %}{% endfor %}{% endif %}. Bens de terceiros não entram.</p>
+<p class="mudo">Soma de todos os inventários de {{ postos|length }} posto{{ postos|length|pluralize }} não siafizado{{ postos|length|pluralize }}. Bens de terceiros não entram.</p>
 {% if nao_informados %}<p class="aviso">Siafização não informada — fora deste consolidado: {% for p in nao_informados %}<a href="{% url 'posto' p.pk %}">{{ p }}</a>{% if not forloop.last %}, {% endif %}{% endfor %}.</p>{% endif %}
 {% if fora_moeda %}<p class="aviso">Inventários de postos não siafizados que não estão em USD — fora deste consolidado: {% for i in fora_moeda %}{{ i }} ({{ i.moeda }}){% if not forloop.last %}, {% endif %}{% endfor %}.</p>{% endif %}
 {% else %}
@@ -45,6 +45,33 @@
 {% endif %}
 </table></div>
 <p class="mudo" style="font-size:.85rem">Depreciação em negativo, como na planilha. Na linha da depreciação, as colunas de incorporações e transferências mostram a depreciação que o bem já trazia; baixas e baixas parciais, a depreciação que sai com o bem ou com as peças. Transferências entre inventários {% if efny %}dos postos do consolidado{% else %}do posto{% endif %} somam zero.</p>
+
+{% if efny %}
+<h2>Postos não siafizados</h2>
+<div class="tabela"><table>
+<tr><th>Posto</th><th>Inventários</th><th class="num">Bens ativos</th><th class="num">Valor em {{ fim|date:"d/m/Y" }}</th><th class="num">Depreciação acumulada</th><th>Última movimentação</th><th>Carregado no sistema</th><th>Última alteração no sistema</th></tr>
+{% for r in resumo_postos %}<tr>
+<td><a href="{% url 'posto' r.posto.pk %}">{{ r.posto }}</a></td>
+<td>{% for i in r.inventarios %}<a href="{% url 'inventario' i.pk %}">{{ i.nome }}</a>{% if i.moeda != "USD" %} <span class="erro">({{ i.moeda }} – fora)</span>{% endif %}{% if not forloop.last %}, {% endif %}{% empty %}<span class="mudo">nenhum</span>{% endfor %}</td>
+<td class="num">{{ r.ativos }}</td><td class="num">{{ r.saldo|contabil }}</td><td class="num">{{ r.depr|contabil:True }}</td>
+<td>{{ r.ultima_movimentacao|date:"d/m/Y"|default:"—" }}</td><td class="mudo">{{ r.importado|date:"d/m/Y"|default:"—" }}</td>
+<td>{% if r.ultima_alteracao %}{{ r.ultima_alteracao|date:"d/m/Y H:i" }}{% else %}<span class="mudo">nenhuma desde a carga</span>{% endif %}</td></tr>
+{% endfor %}
+</table></div>
+<p class="mudo" style="font-size:.85rem">Última movimentação: data mais recente de incorporação, baixa ou baixa parcial até o fim do período (para inventários importados, é o que constava na planilha). Carregado no sistema: quando os dados entraram por importação. Última alteração: qualquer mudança feita no sistema depois disso.</p>
+
+<h2>Contribuição de cada posto por conta</h2>
+{% for r in resumo_postos %}{% if r.linhas %}
+<details class="cartao posto-contrib"><summary><b>{{ r.posto }}</b> <span class="mudo">· {{ r.ativos }} bens ativos · {{ r.saldo|contabil }} · depreciação {{ r.depr|contabil:True }}</span></summary>
+<div class="tabela"><table class="contabil">
+<tr><th>Conta</th><th>Descrição</th><th class="num">Saldo inicial</th><th class="num">Movimentações</th><th class="num">Saldo final</th><th class="num">% da conta</th><th class="num">Depreciação acumulada</th><th class="num">% da depreciação</th></tr>
+{% for l in r.linhas %}<tr><td>{{ l.conta.codigo }}</td><td>{{ l.conta.descricao }} <span class="mudo">({{ l.bens_ativos }})</span></td>
+<td class="num">{{ l.saldo_inicial|contabil }}</td><td class="num">{{ l.movimentacao|contabil }}</td><td class="num"><b>{{ l.saldo_final|contabil }}</b></td>
+<td class="num">{% if l.pct is not None %}{{ l.pct|floatformat:1 }}%{% else %}–{% endif %}</td>
+<td class="num" style="color:var(--vermelho)">{{ l.depr_final|contabil:True }}</td><td class="num">{% if l.pct_depr is not None %}{{ l.pct_depr|floatformat:1 }}%{% else %}–{% endif %}</td></tr>{% endfor %}
+</table></div></details>
+{% endif %}{% endfor %}
+{% endif %}
 
 <h2>Movimentações no período <small class="mudo">{{ rel.movimentos|length }}</small></h2>
 {% if rel.movimentos %}

@@ -150,6 +150,7 @@ class Relatorio:
     linhas: list = field(default_factory=list)
     movimentos: list = field(default_factory=list)
     moedas: set = field(default_factory=set)
+    grupos: dict = field(default_factory=dict)
 
     def total(self, campo):
         return sum((getattr(l, campo) for l in self.linhas), ZERO)
@@ -159,10 +160,11 @@ class Relatorio:
         return all(l.confere for l in self.linhas)
 
 
-def relatorio(vinculos_qs, inicio, fim):
+def relatorio(vinculos_qs, inicio, fim, agrupar=None):
     """Saldos e movimentações por conta entre `inicio` e `fim` (inclusive), para o conjunto de vínculos dado
     (ex.: todos os inventários de um posto siafizado). Transferências entre vínculos do próprio conjunto
-    aparecem como transferências (somam zero se o valor não mudou); de/para fora, como entradas e saídas."""
+    aparecem como transferências (somam zero se o valor não mudou); de/para fora, como entradas e saídas.
+    Com `agrupar` (função vínculo → chave, ex.: o posto), também monta as linhas de cada grupo em rel.grupos."""
     from .models import BaixaParcial, Conta, Vinculo
     vespera = inicio - timedelta(days=1)
     vinculos = list(vinculos_qs.filter(numero__inventario__terceiros=False, data_incorporacao__lte=fim)
@@ -181,7 +183,14 @@ def relatorio(vinculos_qs, inicio, fim):
 
     for v in vinculos:
         conta = v.bem.conta
-        L = linhas[conta.pk]
+        alvos = [linhas[conta.pk]]
+        if agrupar:
+            g = rel.grupos.setdefault(agrupar(v), {})
+            alvos.append(g.setdefault(conta.pk, LinhaConta(conta=conta)))
+
+        def soma(campo, valor_, alvos=alvos):
+            for x in alvos:
+                setattr(x, campo, getattr(x, campo) + valor_)
         rel.moedas.add(v.numero.inventario.moeda)
         seg = _valores(v, bps[v.pk])
         dep = lambda valor, d: depreciacao(valor, conta.valor_residual, conta.vida_util_meses, aquis[v.pk], d)
@@ -197,17 +206,17 @@ def relatorio(vinculos_qs, inicio, fim):
         valor = _valor_em(seg, a)
         acumulada = dep(valor, a)
         if ativo_ini:
-            L.saldo_inicial += valor
-            L.depr_inicial += acumulada
+            soma("saldo_inicial", valor)
+            soma("depr_inicial", acumulada)
         else:
             mov = Movimento("transferência (entrada)" if transf_in else "incorporação", a, v, valor, acumulada)
             rel.movimentos.append(mov)
             if transf_in:
-                L.transf_entrada += valor
-                L.depr_transf_entrada += acumulada
+                soma("transf_entrada", valor)
+                soma("depr_transf_entrada", acumulada)
             else:
-                L.incorporacoes += valor
-                L.depr_incorporada += acumulada
+                soma("incorporacoes", valor)
+                soma("depr_incorporada", acumulada)
             if interna_in:
                 mov.tipo = "transferência entre inventários (entrada)"
 
@@ -215,34 +224,36 @@ def relatorio(vinculos_qs, inicio, fim):
         b = fim if ativo_fim else v.data_baixa
         for bp in bps[v.pk]:
             if a < bp.data <= b:
-                L.depr_periodo += dep(valor, bp.data) - acumulada
+                soma("depr_periodo", dep(valor, bp.data) - acumulada)
                 novo = ZERO if bp.valor_depois is None else bp.valor_depois
                 reducao_dep = dep(valor, bp.data) - dep(novo, bp.data)
-                L.reavaliacoes += valor - novo
-                L.depr_reavaliacoes += reducao_dep
+                soma("reavaliacoes", valor - novo)
+                soma("depr_reavaliacoes", reducao_dep)
                 rel.movimentos.append(Movimento("baixa parcial (reavaliação)", bp.data, v, valor - novo, reducao_dep))
                 valor, acumulada = novo, dep(novo, bp.data)
 
         # até o fim do período (ou a baixa)
         final = dep(valor, b)
-        L.depr_periodo += final - acumulada
+        soma("depr_periodo", final - acumulada)
         if ativo_fim:
-            L.saldo_final += valor
-            L.depr_final += final
-            L.bens_ativos += 1
+            soma("saldo_final", valor)
+            soma("depr_final", final)
+            soma("bens_ativos", 1)
         else:
             mov = Movimento("transferência (saída)" if transf_out else "baixa", b, v, valor, final)
             if interna_out:
                 mov.tipo = "transferência entre inventários (saída)"
             rel.movimentos.append(mov)
             if transf_out:
-                L.transf_saida += valor
-                L.depr_transf_saida += final
+                soma("transf_saida", valor)
+                soma("depr_transf_saida", final)
             else:
-                L.baixas += valor
-                L.depr_baixada += final
+                soma("baixas", valor)
+                soma("depr_baixada", final)
 
     rel.linhas = [l for l in linhas.values() if not l.vazia]
+    for chave, g in rel.grupos.items():
+        rel.grupos[chave] = sorted((l for l in g.values() if not l.vazia), key=lambda l: l.conta.codigo)
     rel.linhas.sort(key=lambda l: l.conta.codigo)
     rel.movimentos.sort(key=lambda m: (m.data, m.vinculo.bem.conta.codigo, m.vinculo.numero.inventario.nome,
                                        m.vinculo.numero.numero))
