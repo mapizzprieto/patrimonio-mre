@@ -1,0 +1,58 @@
+{% extends "inventario/base.html" %}{% load patrimonio %}{% block titulo %}{{ titulo }}{% endblock %}
+{% block conteudo %}
+<nav class="trilha"><a href="{% url 'inicio' %}">Início</a>{% if posto %} › <a href="{% url 'posto' posto.pk %}">{{ posto }}</a>{% endif %} › Contabilidade</nav>
+<div class="cabecalho-pag">
+  <h1>{% if efny %}Contabilidade – EFNY{% else %}Contabilidade{% endif %}<small>{% if efny %}postos não siafizados · USD{% else %}{{ posto }}{% for m in rel.moedas %} · {{ m }}{% endfor %}{% endif %}</small></h1>
+</div>
+{% if aviso_siafi %}<p class="aviso">{{ aviso_siafi }}{% if posto.siafizado is False %} <a href="{% url 'contabilidade_efny' %}{% if mes %}?mes={{ mes }}{% endif %}">Abrir o consolidado do EFNY</a>.{% endif %}</p>{% endif %}
+
+<form method="get" class="cartao periodo">
+  {% if anterior %}<a class="btn sec peq" href="?mes={{ anterior }}">‹ {{ anterior }}</a>{% endif %}
+  <label>Mês <input type="month" name="mes" value="{{ mes|default:'' }}" onchange="this.form.submit()"></label>
+  {% if proximo %}<a class="btn sec peq" href="?mes={{ proximo }}">{{ proximo }} ›</a>{% endif %}
+  <details><summary class="mudo">outro período</summary>
+    <label>de <input type="date" name="inicio" value="{{ ini|date:'Y-m-d' }}"></label>
+    <label>até <input type="date" name="fim" value="{{ fim|date:'Y-m-d' }}"></label>
+    <button class="btn sec peq" formaction="" onclick="this.form.mes.disabled=true">Ver</button></details>
+  <span class="mudo">Saldo inicial em {{ ini|date:"d/m/Y" }} (início do dia) · saldo final em {{ fim|date:"d/m/Y" }}</span>
+</form>
+
+{% if efny %}
+<p class="mudo">Soma de todos os inventários de {{ postos|length }} posto{{ postos|length|pluralize }} não siafizado{{ postos|length|pluralize }}{% if postos %}: {% for p in postos %}<a href="{% url 'posto' p.pk %}">{{ p }}</a>{% if not forloop.last %}, {% endif %}{% endfor %}{% endif %}. Bens de terceiros não entram.</p>
+{% if nao_informados %}<p class="aviso">Siafização não informada — fora deste consolidado: {% for p in nao_informados %}<a href="{% url 'posto' p.pk %}">{{ p }}</a>{% if not forloop.last %}, {% endif %}{% endfor %}.</p>{% endif %}
+{% if fora_moeda %}<p class="aviso">Inventários de postos não siafizados que não estão em USD — fora deste consolidado: {% for i in fora_moeda %}{{ i }} ({{ i.moeda }}){% if not forloop.last %}, {% endif %}{% endfor %}.</p>{% endif %}
+{% else %}
+<p class="mudo">Soma dos inventários {% for i in inventarios %}{{ i.nome }}{% if not forloop.last %}, {% endif %}{% endfor %}.{% if terceiros %} {% for i in terceiros %}{{ i.nome }}{% endfor %}: não entra (bens que não pertencem à União).{% endif %}</p>
+{% endif %}
+{% if rel.moedas|length > 1 %}<p class="aviso">Atenção: inventários em moedas diferentes ({{ rel.moedas|join:", " }}) estão sendo somados.</p>{% endif %}
+{% if not rel.confere %}<p class="erro">As movimentações não explicam a diferença entre os saldos de alguma conta. Avise o responsável pelo sistema.</p>{% endif %}
+
+<h2>Conta × Depreciação</h2>
+<div class="tabela"><table class="contabil">
+<tr><th>Conta</th><th>Descrição</th><th class="num">Saldo inicial</th><th class="num">Incorporações</th><th class="num">Transferências</th><th class="num">Baixas</th><th class="num">Baixas parciais</th><th class="num">Depreciação do período</th><th class="num">Saldo final</th></tr>
+{% for l in rel.linhas %}
+<tr class="conta"><td>{{ l.conta.codigo }}</td><td>{{ l.conta.descricao }} <span class="mudo">({{ l.bens_ativos }} ativo{{ l.bens_ativos|pluralize }})</span></td>
+  <td class="num">{{ l.saldo_inicial|contabil }}</td><td class="num">{{ l.incorporacoes|contabil }}</td><td class="num">{{ l.transferencias|contabil }}</td>
+  <td class="num">{{ l.baixas|contabil:True }}</td><td class="num">{{ l.reavaliacoes|contabil:True }}</td><td class="num"></td><td class="num"><b>{{ l.saldo_final|contabil }}</b></td></tr>
+<tr class="depr"><td></td><td>Depreciação</td>
+  <td class="num">{{ l.depr_inicial|contabil:True }}</td><td class="num">{{ l.depr_incorporada|contabil:True }}</td><td class="num">{{ l.depr_transferencias|contabil:True }}</td>
+  <td class="num">{{ l.depr_baixada|contabil }}</td><td class="num">{{ l.depr_reavaliacoes|contabil }}</td><td class="num">{{ l.depr_periodo|contabil:True }}</td><td class="num"><b>{{ l.depr_final|contabil:True }}</b></td></tr>
+{% empty %}<tr><td colspan="9" class="mudo">Nenhum bem ativo no período.</td></tr>
+{% endfor %}
+{% if rel.linhas %}
+<tr class="total"><td></td><td>Total das contas</td><td class="num">{{ totais.saldo_inicial|contabil }}</td><td class="num">{{ totais.incorporacoes|contabil }}</td><td class="num">{{ totais.transferencias|contabil }}</td><td class="num">{{ totais.baixas|contabil:True }}</td><td class="num">{{ totais.reavaliacoes|contabil:True }}</td><td class="num"></td><td class="num">{{ totais.saldo_final|contabil }}</td></tr>
+<tr class="total depr"><td></td><td>Total da depreciação</td><td class="num">{{ totais.depr_inicial|contabil:True }}</td><td class="num">{{ totais.depr_incorporada|contabil:True }}</td><td class="num">{{ totais.depr_transferencias|contabil:True }}</td><td class="num">{{ totais.depr_baixada|contabil }}</td><td class="num">{{ totais.depr_reavaliacoes|contabil }}</td><td class="num">{{ totais.depr_periodo|contabil:True }}</td><td class="num">{{ totais.depr_final|contabil:True }}</td></tr>
+{% endif %}
+</table></div>
+<p class="mudo" style="font-size:.85rem">Depreciação em negativo, como na planilha. Na linha da depreciação, as colunas de incorporações e transferências mostram a depreciação que o bem já trazia; baixas e baixas parciais, a depreciação que sai com o bem ou com as peças. Transferências entre inventários {% if efny %}dos postos do consolidado{% else %}do posto{% endif %} somam zero.</p>
+
+<h2>Movimentações no período <small class="mudo">{{ rel.movimentos|length }}</small></h2>
+{% if rel.movimentos %}
+<div class="tabela"><table>
+<tr><th>Data</th><th>Movimentação</th>{% if efny %}<th>Posto</th>{% endif %}<th>Inventário</th><th class="num">Nº</th><th>Descrição</th><th>Conta</th><th class="num">Valor</th><th class="num">Depreciação acumulada</th></tr>
+{% for m in rel.movimentos %}<tr><td>{{ m.data|date:"d/m/Y" }}</td><td>{{ m.tipo }}</td>{% if efny %}<td>{{ m.vinculo.numero.inventario.posto }}</td>{% endif %}<td>{{ m.vinculo.numero.inventario.nome }}</td>
+<td class="num"><a href="{% url 'ficha' m.vinculo.pk %}">{{ m.vinculo.numero.numero }}</a></td><td>{{ m.vinculo.descricao|truncatechars:70 }}</td><td>{{ m.vinculo.bem.conta.codigo|slice:"5:" }}</td>
+<td class="num">{{ m.valor|contabil }}</td><td class="num">{{ m.depreciacao|contabil }}</td></tr>{% endfor %}
+</table></div>
+{% else %}<p class="mudo">Nenhuma incorporação, baixa, transferência ou baixa parcial no período.</p>{% endif %}
+{% endblock %}

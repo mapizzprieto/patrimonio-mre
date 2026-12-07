@@ -8,9 +8,11 @@ ALVO = ("Anexo I", "6º andar", "627")
 
 
 def corrigir(apps, schema_editor):
-    from simple_history.utils import bulk_update_with_history
+    # modelos históricos da migração (não os atuais): o esquema muda em migrações posteriores
     from inventario.locais import _chave_campo
-    from inventario.models import Local, Vinculo, Leitura, MapeamentoLocalizacao, SalaConferida, Observacao
+    m = lambda nome: apps.get_model("inventario", nome)
+    Local, Vinculo, Leitura = m("Local"), m("Vinculo"), m("Leitura")
+    MapeamentoLocalizacao, SalaConferida, Observacao = m("MapeamentoLocalizacao"), m("SalaConferida"), m("Observacao")
 
     chave = (_chave_campo("predio", ALVO[0]), _chave_campo("andar", ALVO[1]), _chave_campo("sala", ALVO[2]))
     por_inventario = {}
@@ -18,7 +20,7 @@ def corrigir(apps, schema_editor):
         if (_chave_campo("predio", l.predio), _chave_campo("andar", l.andar), _chave_campo("sala", l.sala)) == chave:
             por_inventario.setdefault(l.inventario_id, []).append(l)
 
-    from inventario.models import Inventario
+    Inventario = m("Inventario")
     sere = Inventario.objects.filter(posto__nome="SERE", usa_unidades=True).first()
     if sere and sere.pk not in por_inventario:
         Local.objects.create(inventario=sere, predio=ALVO[0], andar=ALVO[1], sala=ALVO[2])
@@ -30,16 +32,12 @@ def corrigir(apps, schema_editor):
             certo = locais[0]
             print(f"\n  Sala {certo.pk} renomeada: {certo.predio} · {certo.andar} · {certo.sala} → {' · '.join(ALVO)}")
             certo.predio, certo.andar, certo.sala = ALVO
-            certo._change_reason = "Correção da grafia da sala"
             certo.save()
         for errado in locais:
             if errado.pk == certo.pk:
                 continue
-            vinculos = list(Vinculo.objects.filter(local=errado))
-            for v in vinculos:
-                v.local = certo
-            if vinculos:
-                bulk_update_with_history(vinculos, Vinculo, ["local"], default_change_reason="Correção da grafia da sala")
+            vinculos = list(Vinculo.objects.filter(local=errado).values_list("pk", flat=True))
+            Vinculo.objects.filter(pk__in=vinculos).update(local=certo)
             Leitura.objects.filter(local=errado).update(local=certo)
             for le in Leitura.objects.exclude(alteracoes={}).exclude(alteracoes__isnull=True):
                 alt = le.alteracoes or {}

@@ -3,6 +3,7 @@
 <h1>{{ posto }}</h1>
 {% if sem_chancelaria %}<p class="aviso">Este posto ainda não tem o inventário obrigatório "Chancelaria".</p>{% endif %}
 <p class="mudo">{% if posto.siafizado is True %}Siafizado{% elif posto.siafizado is False %}Não siafizado (contabilidade pelo EFNY){% else %}Siafização não informada{% endif %}{% if posto.cidade %} · {{ posto.cidade }}{% endif %}{% if posto.pais %}, {{ posto.pais }}{% endif %}</p>
+<p><a class="btn sec" href="{% if posto.siafizado is False %}{% url 'contabilidade_efny' %}{% else %}{% url 'contabilidade_posto' posto.pk %}{% endif %}"><svg class="ic"><use href="#i-account_balance"/></svg> Contabilidade{% if posto.siafizado is False %} (EFNY){% endif %}</a></p>
 <h2>Inventários</h2>
 {% include "inventario/_tabela_inventarios.html" %}
 <div class="grade">

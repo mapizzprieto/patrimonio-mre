@@ -2,12 +2,15 @@ from django.contrib.auth import views as auth_views
 from django.urls import path
 
 from . import views as v
+from . import views_contabilidade as vct
 from . import views_verificacao as vv
 from . import views_acesso as va
 from . import views_unidades as vu
 from . import views_campanha as vc
 
 urlpatterns = [
+    path("posto/<int:pk>/contabilidade/", vct.contabilidade_posto, name="contabilidade_posto"),
+    path("contabilidade/efny/", vct.contabilidade_efny, name="contabilidade_efny"),
     path("", v.inicio, name="inicio"),
     path("entrar/", auth_views.LoginView.as_view(template_name="inventario/login.html"), name="login"),
     path("sair/", auth_views.LogoutView.as_view(), name="logout"),

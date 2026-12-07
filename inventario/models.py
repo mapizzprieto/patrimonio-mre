@@ -23,12 +23,15 @@ Contabilidade (depreciação, valor atual, relatórios por conta) está fora des
 from datetime import date
 
 from django.core.exceptions import ValidationError
+from decimal import Decimal
+
 from django.conf import settings
 from django.db import models
 from django.db.models import Max, Q
 from simple_history.models import HistoricalRecords
 
 CHANCELARIA = "Chancelaria"
+TERCEIROS = "Bens de terceiros"
 RESIDENCIA = "Residência"
 
 
@@ -113,6 +116,10 @@ class Inventario(models.Model):
     usa_unidades = models.BooleanField(
         "usa unidades responsáveis", default=False,
         help_text="Carga patrimonial por unidade e inventário físico anual por unidade (SERE).")
+    terceiros = models.BooleanField(
+        "bens de terceiros", default=False, editable=False,
+        help_text="Bens que estão no posto mas não pertencem à União. Não entram na contabilidade nem no SIAFI. "
+                  'Marcado automaticamente quando o inventário se chama "Bens de terceiros".')
     history = HistoricalRecords()
 
     class Meta:
@@ -130,6 +137,15 @@ class Inventario(models.Model):
             self.moeda = self.moeda.strip().upper()
             if len(self.moeda) != 3 or not self.moeda.isalpha():
                 raise ValidationError({"moeda": "Use o código ISO de 3 letras (ex.: GBP)."})
+
+    def save(self, *args, **kwargs):
+        # nome padronizado: qualquer grafia de "bens de terceiros" vira "Bens de terceiros" e marca o inventário
+        from .busca import sem_acento
+        chave = " ".join(sem_acento(self.nome or "").replace("/", " ").split())
+        self.terceiros = chave in ("bens de terceiros", "terceiros", "bens terceiros")
+        if self.terceiros:
+            self.nome = TERCEIROS
+        super().save(*args, **kwargs)
 
     def proximo_numero(self):
         maior = self.numeros.aggregate(m=Max("numero"))["m"] or 0
@@ -162,6 +178,11 @@ class Conta(models.Model):
     codigo = models.CharField("código SIAFI", max_length=9, unique=True)
     descricao = models.CharField("descrição", max_length=200)
     grupo_antigo = models.PositiveSmallIntegerField(null=True, blank=True, unique=True)
+    valor_residual = models.DecimalField(
+        "valor residual", max_digits=5, decimal_places=4, default=Decimal("0.1"),
+        help_text="Fração do valor inicial que resta ao fim da vida útil (0,1 = 10%). 1 = não deprecia.")
+    vida_util_meses = models.PositiveIntegerField("vida útil (meses)", default=120)
+    history = HistoricalRecords()
 
     class Meta:
         ordering = ["codigo"]

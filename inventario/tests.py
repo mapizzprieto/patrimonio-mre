@@ -1071,3 +1071,82 @@ class ObservacoesVerificacaoTests(VerificacaoParcialTests):
         self.mesa.refresh_from_db()
         self.assertEqual(self.mesa.descricao, "Mesa de reunião")
         self.assertIn("Correção da CPAT", self.mesa.history.first().history_change_reason)
+
+
+class ContabilidadeTests(Base):
+    def setUp(self):
+        super().setUp()
+        from . import contabilidade as ct
+        self.ct = ct
+
+    def test_primeira_parcela_no_fim_do_primeiro_mes_completo(self):
+        m = lambda aq, em: self.ct.meses_depreciados(aq, em, 120)
+        for aq in (date(2026, 12, 7), date(2027, 1, 1)):
+            self.assertEqual([m(aq, date(2027, 1, 30)), m(aq, date(2027, 1, 31)), m(aq, date(2027, 2, 28))], [0, 1, 2])
+        aq = date(2027, 1, 2)
+        self.assertEqual([m(aq, date(2027, 1, 31)), m(aq, date(2027, 2, 27)), m(aq, date(2027, 2, 28))], [0, 0, 1])
+        self.assertEqual(m(date(2000, 1, 1), date(2027, 1, 1)), 120)  # limitado à vida útil
+
+    def test_truncamento_exato(self):
+        # 209 × (1 − 0,2) ÷ 120 × 45 = 62,70 exatos (em ponto flutuante daria 62,6999…)
+        self.assertEqual(self.ct.depreciacao(Decimal("209"), Decimal("0.2"), 120, date(2022, 8, 15), date(2026, 5, 31)),
+                         Decimal("62.70"))
+
+    def _rel(self, ano, mes, inventarios=None):
+        qs = Vinculo.objects.filter(numero__inventario__in=inventarios or [self.seul])
+        return self.ct.relatorio(qs, *self.ct.mes(ano, mes))
+
+    def test_incorporacao_e_depreciacao_mensal(self):
+        self.novo()  # 10/01/2024, 100,00: 0,75 por mês a partir de fevereiro
+        jan, fev = self._rel(2024, 1), self._rel(2024, 2)
+        (lj,), (lf,) = jan.linhas, fev.linhas
+        self.assertEqual((lj.incorporacoes, lj.saldo_final, lj.depr_final), (Decimal("100"), Decimal("100"), 0))
+        self.assertEqual((lf.saldo_inicial, lf.depr_inicial, lf.depr_periodo, lf.depr_final),
+                         (Decimal("100"), 0, Decimal("0.75"), Decimal("0.75")))
+        self.assertTrue(jan.confere and fev.confere)
+
+    def test_transferencia_no_posto_soma_zero_e_mantem_depreciacao(self):
+        res = Inventario.objects.create(posto=self.seul.posto, nome="Residência", moeda="USD")
+        v = self.novo()
+        s.transferir(vinculo_origem=v, inventario_destino=res, data=date(2024, 3, 15), expediente="MM 2",
+                     valor_inicial=Decimal("100"))
+        rel = self._rel(2024, 3, [self.seul, res])
+        (l,) = rel.linhas
+        self.assertEqual((l.transf_entrada, l.transf_saida, l.transferencias), (Decimal("100"), Decimal("100"), 0))
+        self.assertEqual(l.depr_transferencias, 0)
+        self.assertEqual((l.saldo_final, l.depr_final), (Decimal("100"), Decimal("1.50")))
+        self.assertTrue(rel.confere)
+        self.assertEqual({m.tipo for m in rel.movimentos},
+                         {"transferência entre inventários (entrada)", "transferência entre inventários (saída)"})
+
+    def test_baixa_parcial_e_reavaliacao(self):
+        v = self.novo(descricao="JOGO, COM 100 PEÇAS")
+        s.baixa_parcial(vinculo=v, data=date(2024, 3, 15), expediente="MM 3", pecas="50 peças", quantidade=50,
+                        total_pecas=100, descricao_nova="JOGO, COM 50 PEÇAS")
+        fev, mar = self._rel(2024, 2), self._rel(2024, 3)
+        self.assertEqual(fev.linhas[0].saldo_final, Decimal("100"))  # mês anterior: valor de então
+        (l,) = mar.linhas
+        self.assertEqual((l.reavaliacoes, l.saldo_final), (Decimal("50"), Decimal("50")))
+        # em 15/03: 0,75 (100) → 0,37 (50); em 31/03: 2 meses sobre 50 = 0,75
+        self.assertEqual((l.depr_reavaliacoes, l.depr_final), (Decimal("0.38"), Decimal("0.75")))
+        self.assertTrue(mar.confere)
+
+    def test_bens_de_terceiros_nome_padronizado_e_fora_da_soma(self):
+        t = Inventario.objects.create(posto=self.seul.posto, nome="bens de TERCEIROS", moeda="USD")
+        self.assertEqual((t.nome, t.terceiros), ("Bens de terceiros", True))
+        self.novo(t)
+        self.novo()
+        rel = self._rel(2024, 1, [self.seul, t])
+        self.assertEqual(rel.linhas[0].saldo_final, Decimal("100"))
+
+    def test_telas(self):
+        from django.contrib.auth.models import User
+        from django.urls import reverse
+        self.client.force_login(User.objects.create_user("u"))
+        self.novo()
+        Posto.objects.filter(pk=self.londres.posto_id).update(siafizado=False)
+        r = self.client.get(reverse("contabilidade_posto", args=[self.seul.posto_id]), {"mes": "2024-02"})
+        self.assertContains(r, "123110303")
+        self.assertContains(r, "-0,75")
+        r = self.client.get(reverse("contabilidade_efny"), {"mes": "2024-02"})
+        self.assertContains(r, "CG Londres")  # posto não siafizado em GBP fica fora e é apontado

@@ -70,3 +70,18 @@ def perfil_rotulo(user):
     if p is None:
         return "consulta"
     return "inventariante" if p.tipo == "inventariante" else "operador"
+
+
+@register.filter
+def contabil(valor, negativo=False):
+    """1234567.8 → 1.234.567,80 (sinal invertido com negativo=True; zero vira traço)."""
+    from decimal import Decimal
+    if valor in (None, ""):
+        return "—"
+    v = Decimal(valor)
+    if negativo:
+        v = -v
+    if v == 0:
+        return "–"
+    txt = f"{abs(v):,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
+    return ("-" if v < 0 else "") + txt

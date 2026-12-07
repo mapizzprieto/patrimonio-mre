@@ -268,3 +268,14 @@ details.continente>summary{padding:.85rem 1.2rem;cursor:pointer}
 details.continente .tabela{border:0;border-top:1px solid var(--borda);border-radius:0}
 tr.grupo-pais td{background:var(--fundo);font-weight:600;font-size:.82rem;color:var(--suave);padding:.35rem .7rem}
 @media (max-width:700px){a.cartao.destaque{flex-wrap:wrap;gap:.8rem}a.cartao.destaque .resumo-icone{display:none}}
+
+/* contabilidade */
+.periodo{display:flex;flex-wrap:wrap;gap:.6rem 1rem;align-items:center}
+.periodo label{display:inline-flex;gap:.4rem;align-items:center}
+.periodo details[open]{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center}
+table.contabil td,table.contabil th{white-space:nowrap}
+table.contabil td:nth-child(2){white-space:normal;min-width:16rem}
+table.contabil tr.conta td{border-top:1px solid var(--borda)}
+table.contabil tr.depr td{color:var(--vermelho);border-top:none}
+table.contabil tr.depr td:nth-child(2){padding-left:1.4rem;color:var(--suave)}
+table.contabil tr.total td{font-weight:600;border-top:2px solid var(--borda)}

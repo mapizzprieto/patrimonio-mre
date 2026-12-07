@@ -24,6 +24,7 @@
     <a href="{% url 'problemas' inv.pk %}" class="{% if rota == 'problemas' %}ativo{% endif %}"><svg class="ic"><use href="#i-warning"/></svg> Problemas</a>
     {% endif %}
     <div class="sep"></div>
+    <a href="{% url 'contabilidade_efny' %}" class="{% if rota == 'contabilidade_efny' %}ativo{% endif %}"><svg class="ic"><use href="#i-account_balance"/></svg> Contabilidade EFNY</a>
     {% if user|cpat %}{% solicitacoes_pendentes user as np %}<a href="{% url 'solicitacoes' %}" class="{% if rota == 'solicitacoes' %}ativo{% endif %}"><svg class="ic"><use href="#i-how_to_reg"/></svg> Solicitações de acesso{% if np %} <span class="pend">{{ np }}</span>{% endif %}</a>{% endif %}
     <a href="{% url 'solicitar_acesso' %}" class="{% if rota == 'solicitar_acesso' %}ativo{% endif %}"><svg class="ic"><use href="#i-person"/></svg> Meu perfil de acesso</a>
     {% if user.is_staff %}<a href="{% url 'admin:index' %}"><svg class="ic"><use href="#i-admin_panel_settings"/></svg> Administração</a>{% endif %}

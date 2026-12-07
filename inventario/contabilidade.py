@@ -1,0 +1,253 @@
+"""Contabilidade patrimonial: saldo de cada conta e da depreciação associada, por período.
+
+Regras (planilha de patrimônio da CPAT, confirmadas por Marino em 07/12/2026):
+
+- O bem é ativo numa data D se foi incorporado até D e não foi baixado até D.
+- A depreciação conta a partir da data de aquisição (primeira incorporação em qualquer inventário do MRE)
+  ou, na falta dela, da data de incorporação. A primeira parcela mensal é acumulada no último dia do
+  primeiro mês completo: incorporado em 07/12/2026 ou em 01/01/2027 → 1ª parcela em 31/01/2027;
+  incorporado em 02/01/2027 → 1ª parcela em 28/02/2027.
+- Depreciação acumulada = TRUNC((valor − valor × residual) ÷ vida útil × meses, casas decimais), bem a bem,
+  com os meses limitados à vida útil. Residual e vida útil vêm da conta.
+- Transferência entre inventários não muda valor nem depreciação: o destino mantém a data de aquisição.
+- Baixa parcial é reavaliação: reduz o valor do bem e a depreciação acumulada a partir da sua data.
+- Inventários de bens de terceiros não entram.
+
+As funções de cálculo (`meses_depreciados`, `depreciacao`) não dependem do banco, para poderem ser
+conferidas contra as planilhas.
+"""
+import calendar
+from collections import defaultdict
+from dataclasses import dataclass, field
+from datetime import date, timedelta
+from decimal import ROUND_DOWN, Decimal
+
+CASAS = 2
+ZERO = Decimal("0")
+
+
+# ---------------------------------------------------------------- cálculo (sem banco)
+
+def _indice_mes(d):
+    return d.year * 12 + d.month
+
+
+def inicio_depreciacao(aquisicao):
+    """Primeiro dia do primeiro mês completo do bem (EOMONTH(d − 1) + 1 na planilha)."""
+    antes = aquisicao - timedelta(days=1)
+    return date(antes.year, antes.month, calendar.monthrange(antes.year, antes.month)[1]) + timedelta(days=1)
+
+
+def meses_depreciados(aquisicao, em, vida_util):
+    """Parcelas mensais acumuladas até a data `em` (o mês de `em` só conta se `em` for o último dia dele)."""
+    m = _indice_mes(em + timedelta(days=1)) - _indice_mes(inicio_depreciacao(aquisicao))
+    return max(0, min(m, vida_util))
+
+
+def depreciacao(valor, residual, vida_util, aquisicao, em, casas=CASAS):
+    """Depreciação acumulada do bem na data `em`, truncada nas casas decimais da moeda."""
+    if valor is None or not vida_util:
+        return ZERO
+    valor = Decimal(valor)
+    # multiplica antes de dividir: a conta exata evita truncar 62,6999… para 62,69 quando o valor é 62,70
+    bruto = (valor - valor * Decimal(residual)) * meses_depreciados(aquisicao, em, vida_util) / vida_util
+    return bruto.quantize(Decimal(1).scaleb(-casas), rounding=ROUND_DOWN)
+
+
+# ---------------------------------------------------------------- dados
+
+def _aquisicoes(vinculos):
+    """Data de aquisição de cada vínculo: a do bem (planilha, coluna I) ou a primeira incorporação do
+    mesmo bem num inventário que não seja de terceiros."""
+    from .models import Vinculo
+    bens = {v.bem_id for v in vinculos}
+    primeira = {}
+    for bem_id, d in (Vinculo.objects.filter(bem_id__in=bens, numero__inventario__terceiros=False)
+                      .order_by("data_incorporacao").values_list("bem_id", "data_incorporacao")):
+        primeira.setdefault(bem_id, d)
+    return {v.pk: v.bem.data_incorporacao_original or primeira.get(v.bem_id) or v.data_incorporacao
+            for v in vinculos}
+
+
+def _valores(v, baixas_parciais):
+    """Segmentos de valor do vínculo: [(a partir de, valor)], em ordem. Antes da primeira baixa parcial,
+    vale o valor anterior a ela; depois de cada uma, o valor resultante."""
+    if not baixas_parciais:
+        return [(None, v.valor_inicial)]
+    seg = [(None, baixas_parciais[0].valor_antes)]
+    for bp in baixas_parciais:
+        seg.append((bp.data, bp.valor_depois))
+    return seg
+
+
+def _valor_em(segmentos, d):
+    """Valor vigente na data d (a baixa parcial vale a partir do seu dia)."""
+    valor = segmentos[0][1]
+    for desde, v in segmentos[1:]:
+        if d >= desde:
+            valor = v
+    return ZERO if valor is None else Decimal(valor)
+
+
+# ---------------------------------------------------------------- relatório
+
+@dataclass
+class LinhaConta:
+    conta: object
+    saldo_inicial: Decimal = ZERO
+    incorporacoes: Decimal = ZERO
+    baixas: Decimal = ZERO
+    reavaliacoes: Decimal = ZERO
+    transf_entrada: Decimal = ZERO
+    transf_saida: Decimal = ZERO
+    saldo_final: Decimal = ZERO
+    depr_inicial: Decimal = ZERO
+    depr_incorporada: Decimal = ZERO
+    depr_periodo: Decimal = ZERO
+    depr_reavaliacoes: Decimal = ZERO
+    depr_baixada: Decimal = ZERO
+    depr_transf_entrada: Decimal = ZERO
+    depr_transf_saida: Decimal = ZERO
+    depr_final: Decimal = ZERO
+    bens_ativos: int = 0
+
+    @property
+    def transferencias(self):
+        return self.transf_entrada - self.transf_saida
+
+    @property
+    def depr_transferencias(self):
+        return self.depr_transf_entrada - self.depr_transf_saida
+
+    @property
+    def confere(self):
+        """As movimentações explicam a diferença entre os saldos (verificação interna do cálculo)."""
+        v = (self.saldo_inicial + self.incorporacoes + self.transferencias - self.baixas - self.reavaliacoes
+             == self.saldo_final)
+        d = (self.depr_inicial + self.depr_incorporada + self.depr_transferencias + self.depr_periodo
+             - self.depr_reavaliacoes - self.depr_baixada == self.depr_final)
+        return v and d
+
+    @property
+    def vazia(self):
+        return not any((self.saldo_inicial, self.saldo_final, self.incorporacoes, self.baixas, self.reavaliacoes,
+                        self.transf_entrada, self.transf_saida, self.depr_inicial, self.depr_final))
+
+
+@dataclass
+class Movimento:
+    tipo: str          # incorporação, baixa, baixa parcial, transferência (entrada/saída)
+    data: date
+    vinculo: object
+    valor: Decimal
+    depreciacao: Decimal
+
+
+@dataclass
+class Relatorio:
+    inicio: date        # saldo inicial: fim do dia anterior a `inicio`
+    fim: date
+    linhas: list = field(default_factory=list)
+    movimentos: list = field(default_factory=list)
+    moedas: set = field(default_factory=set)
+
+    def total(self, campo):
+        return sum((getattr(l, campo) for l in self.linhas), ZERO)
+
+    @property
+    def confere(self):
+        return all(l.confere for l in self.linhas)
+
+
+def relatorio(vinculos_qs, inicio, fim):
+    """Saldos e movimentações por conta entre `inicio` e `fim` (inclusive), para o conjunto de vínculos dado
+    (ex.: todos os inventários de um posto siafizado). Transferências entre vínculos do próprio conjunto
+    aparecem como transferências (somam zero se o valor não mudou); de/para fora, como entradas e saídas."""
+    from .models import BaixaParcial, Conta, Vinculo
+    vespera = inicio - timedelta(days=1)
+    vinculos = list(vinculos_qs.filter(numero__inventario__terceiros=False, data_incorporacao__lte=fim)
+                    .exclude(data_baixa__lt=inicio)
+                    .select_related("bem__conta", "numero__inventario__posto"))
+    ids = {v.pk for v in vinculos}
+    sucessores = defaultdict(list)
+    for origem, destino in Vinculo.objects.filter(vinculo_origem_id__in=ids).values_list("vinculo_origem_id", "pk"):
+        sucessores[origem].append(destino)
+    bps = defaultdict(list)
+    for bp in BaixaParcial.objects.filter(vinculo_id__in=ids).order_by("data", "pk"):
+        bps[bp.vinculo_id].append(bp)
+    aquis = _aquisicoes(vinculos)
+    linhas = {c.pk: LinhaConta(conta=c) for c in Conta.objects.all()}
+    rel = Relatorio(inicio=inicio, fim=fim)
+
+    for v in vinculos:
+        conta = v.bem.conta
+        L = linhas[conta.pk]
+        rel.moedas.add(v.numero.inventario.moeda)
+        seg = _valores(v, bps[v.pk])
+        dep = lambda valor, d: depreciacao(valor, conta.valor_residual, conta.vida_util_meses, aquis[v.pk], d)
+        ativo_ini = v.data_incorporacao <= vespera and not (v.data_baixa and v.data_baixa <= vespera)
+        ativo_fim = not (v.data_baixa and v.data_baixa <= fim)
+        transf_in = bool(v.vinculo_origem_id and v.forma_incorporacao == "transferencia")
+        interna_in = transf_in and v.vinculo_origem_id in ids
+        interna_out = any(s in ids for s in sucessores.get(v.pk, ()))
+        transf_out = bool(v.data_baixa and v.motivo_baixa == "transferencia")
+
+        # ponto de partida
+        a = vespera if ativo_ini else v.data_incorporacao
+        valor = _valor_em(seg, a)
+        acumulada = dep(valor, a)
+        if ativo_ini:
+            L.saldo_inicial += valor
+            L.depr_inicial += acumulada
+        else:
+            mov = Movimento("transferência (entrada)" if transf_in else "incorporação", a, v, valor, acumulada)
+            rel.movimentos.append(mov)
+            if transf_in:
+                L.transf_entrada += valor
+                L.depr_transf_entrada += acumulada
+            else:
+                L.incorporacoes += valor
+                L.depr_incorporada += acumulada
+            if interna_in:
+                mov.tipo = "transferência entre inventários (entrada)"
+
+        # baixas parciais no período
+        b = fim if ativo_fim else v.data_baixa
+        for bp in bps[v.pk]:
+            if a < bp.data <= b:
+                L.depr_periodo += dep(valor, bp.data) - acumulada
+                novo = ZERO if bp.valor_depois is None else bp.valor_depois
+                reducao_dep = dep(valor, bp.data) - dep(novo, bp.data)
+                L.reavaliacoes += valor - novo
+                L.depr_reavaliacoes += reducao_dep
+                rel.movimentos.append(Movimento("baixa parcial (reavaliação)", bp.data, v, valor - novo, reducao_dep))
+                valor, acumulada = novo, dep(novo, bp.data)
+
+        # até o fim do período (ou a baixa)
+        final = dep(valor, b)
+        L.depr_periodo += final - acumulada
+        if ativo_fim:
+            L.saldo_final += valor
+            L.depr_final += final
+            L.bens_ativos += 1
+        else:
+            mov = Movimento("transferência (saída)" if transf_out else "baixa", b, v, valor, final)
+            if interna_out:
+                mov.tipo = "transferência entre inventários (saída)"
+            rel.movimentos.append(mov)
+            if transf_out:
+                L.transf_saida += valor
+                L.depr_transf_saida += final
+            else:
+                L.baixas += valor
+                L.depr_baixada += final
+
+    rel.linhas = [l for l in linhas.values() if not l.vazia]
+    rel.linhas.sort(key=lambda l: l.conta.codigo)
+    rel.movimentos.sort(key=lambda m: (m.data, m.vinculo.bem.conta.codigo, m.vinculo.numero.inventario.nome,
+                                       m.vinculo.numero.numero))
+    return rel
+
+
+def mes(ano, m):
+    return date(ano, m, 1), date(ano, m, calendar.monthrange(ano, m)[1])
