@@ -7,6 +7,7 @@ importado com segurança fica fora e vai para o relatório de ocorrências, para
 Cada linha importada vira um Bem + Numero + Vinculo com forma "não informada". Linhas de transferência
 entre inventários aparecem como bens independentes; a ligação entre elas é tarefa posterior.
 """
+import re
 from collections import defaultdict
 from dataclasses import dataclass, field
 from datetime import date, datetime
@@ -70,12 +71,33 @@ class ErroImportacao(Exception):
     pass
 
 
+_GREGO = re.compile(r"[\u0370-\u03ff]")
+_PALAVRA_GREGA = re.compile(r"[\u0370-\u03ff]{3,}")
+
+
+def _corrigir_grafia(t):
+    """Conserta dois defeitos vindos do Excel:
+    - "_x000D_": quebra de linha do Windows gravada como texto;
+    - acentos trocados por letras gregas, quando a planilha foi salva num Windows em grego (página de código
+      1253 lida como 1252): "INSERVΝVEL" → "INSERVÍVEL", "Nϊmero" → "Número". Texto em grego de verdade
+      (três letras gregas seguidas) não é tocado."""
+    t = t.replace("_x000D_", "").replace("\r", "")
+    if _GREGO.search(t) and not _PALAVRA_GREGA.search(t):
+        def troca(m):
+            try:
+                return m.group().encode("cp1253").decode("cp1252")
+            except (UnicodeEncodeError, UnicodeDecodeError):
+                return m.group()
+        t = _GREGO.sub(troca, t)
+    return t
+
+
 def _texto(v):
     if v is None:
         return ""
     if isinstance(v, float) and v.is_integer():
         v = int(v)
-    return str(v).strip()
+    return _corrigir_grafia(str(v)).strip()
 
 
 def _inteiro(v):
