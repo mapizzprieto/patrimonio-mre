@@ -1,93 +1,92 @@
-# Regras de negócio e decisões
+# Regras de negócio
 
-Regras definidas com a área de patrimônio durante o desenvolvimento do protótipo. Quando o código implementa uma regra, o módulo está indicado entre parênteses.
+Regras definidas com a área de patrimônio durante o desenvolvimento do protótipo. Entre parênteses, o módulo que as implementa.
 
 ## Papel da CPAT
 
-- **A CPAT orienta, mas não autoriza.** O posto faz as movimentações e informa a CPAT por expediente; o expediente fica vinculado à movimentação no sistema. A CPAT despacha no mesmo expediente dando ciência e orientando o que está certo, errado ou faltando (ex.: na baixa de bem irrecuperável, a justificativa e o termo de descarte). O que o posto não cumprir fica para auditoria. A distinção entre "dar ciência" e "autorizar" é essencial.
+- A CPAT orienta; não autoriza. O posto realiza as movimentações e as comunica à CPAT por expediente, vinculado à movimentação no sistema. A CPAT despacha no mesmo expediente, dando ciência e indicando eventuais incorreções ou pendências (por exemplo, na baixa de bem irrecuperável, a justificativa e o termo de descarte). O descumprimento é matéria de auditoria.
 - A CPAT pode alterar qualquer campo de qualquer bem, inclusive durante as verificações.
 
 ## Alteração de dados
 
-- Livres, sem expediente: localização, estado, responsável e observações.
-- Os demais campos, pelo manual, exigem expediente descrevendo como era e o que mudou. As planilhas não verificavam isso, e o sistema por enquanto também não bloqueia.
-- Bem não encontrado continua ativo até a baixa formal. Registrar algo em observações é facultativo.
-- Bem encontrado sem registro: a incorporação é um processo separado da verificação.
+- Alteração livre, sem expediente: localização, estado, responsável e observações.
+- Demais campos: o manual exige expediente que descreva a situação anterior e a alteração. O sistema não impõe essa exigência, à semelhança das planilhas.
+- Bem não encontrado permanece ativo até a baixa formal. O registro em observações é facultativo.
+- Bem encontrado sem registro: a incorporação constitui processo distinto da verificação.
 
 ## Números e vínculos (`services.py`)
 
-- O número de registro é do inventário e nunca é reaproveitado para outro bem. Número sem bem é "vago" e pode ser usado numa incorporação (o uso deve constar do expediente).
-- Transferência: o bem é incorporado no destino e baixado na origem com a mesma data e expediente. O bem é o mesmo; o vínculo é novo.
-- Reincorporação: vínculo novo no mesmo número e no mesmo bem.
+- O número de registro pertence ao inventário e não é reatribuído a outro bem. Número sem bem é número vago e pode ser utilizado em incorporação, com menção no expediente.
+- Transferência: incorporação no destino e baixa na origem, com mesma data e expediente. O bem é o mesmo; o vínculo é novo.
+- Reincorporação: novo vínculo no mesmo número e no mesmo bem.
 
 ## Baixa parcial (`services.py`)
 
-- Conjuntos (faqueiros, aparelhos de jantar, cristais) são registrados como um item só, com as peças na descrição. Quando peças são perdidas ou quebradas, faz-se a baixa parcial: corrige-se a descrição e o valor.
-- Valor baixado pro rata: todas as peças valem o mesmo (valor ÷ total de peças × peças baixadas), como manda o manual.
-- Contabilmente é uma reavaliação, não uma baixa.
-- Futuro: bens com quantidade ou composição estruturada (lista de peças), o que também permitiria controlar por contagem itens idênticos que circulam muito (ex.: dezenas de cadeiras iguais). Exige converter as planilhas.
+- Conjuntos (faqueiros, aparelhos de jantar, cristais) são registrados como item único, com as peças discriminadas na descrição. A perda de peças é registrada por baixa parcial, com correção da descrição e do valor.
+- Valor baixado pro rata: todas as peças têm o mesmo valor (valor ÷ total de peças × peças baixadas), conforme o manual.
+- Contabilmente, trata-se de reavaliação, não de baixa.
 
 ## Verificações (`verificacao.py`)
 
-- **Verificação parcial:** cada leitura corrige na hora local, estado, responsável e observações. "Desfazer", "não confere" e "etiqueta de outro inventário" revertem a correção. Não há lista de não encontrados.
-- **Inventário físico (postos):** coleta por sala; as correções só entram no cadastro ao "Aplicar resultados", depois do encerramento e do relatório assinado.
-- Na coleta, as observações do bem lido podem ser alteradas ou acrescentadas.
-- Nas listas da verificação, a CPAT pode abrir a edição completa de cada bem; o histórico registra que a correção veio da verificação.
+- Verificação parcial: cada leitura corrige de imediato local, estado, responsável e observações. As ações "desfazer", "não confere" e "etiqueta de outro inventário" revertem a correção. Não há lista de bens não encontrados.
+- Inventário físico (postos): coleta por sala; as correções são aplicadas ao cadastro após o encerramento e a assinatura do relatório.
+- A CPAT pode editar qualquer bem a partir das listas da verificação; o histórico registra a origem da correção.
 
 ## SERE: unidades e carga (`unidades.py`)
 
-- Só no inventário "SERE – Inventário Geral" (opção "usa unidades"). Nos postos, nada disso aparece.
-- 194 unidades, identificadas pela sigla (`dados/unidades_sere.csv`). Subunidades de mesma sigla são a mesma unidade; "MRE" equivale a G; escritórios regionais ficam de fora. O superior hierárquico serve só para organizar a tela.
-- Cada bem tem uma unidade responsável (carga). Responsabilidade individual (ex.: tokens) é marcada à parte, e mudar o local não muda a carga.
-- Toda sala tem uma unidade responsável (padrão: CPAT). A carga muda só por ação da CPAT; ao mudar o local de um bem, o sistema propõe a unidade da nova sala.
-- Na verificação parcial da SERE, ao corrigir o local, a carga acompanha a sala.
+- Aplicável apenas ao inventário "SERE – Inventário Geral" (opção "usa unidades").
+- 194 unidades, identificadas pela sigla (`dados/unidades_sere.csv`). Subunidades de mesma sigla correspondem à mesma unidade; "MRE" equivale a G; escritórios regionais não são incluídos. O superior hierárquico serve apenas à organização da tela.
+- Cada bem tem unidade responsável (carga). A responsabilidade individual (por exemplo, tokens) é registrada à parte; a alteração do local não altera a carga.
+- Cada sala tem unidade responsável (padrão: CPAT). A carga é alterada somente pela CPAT; ao alterar o local de um bem, o sistema propõe a unidade da nova sala.
+- Na verificação parcial da SERE, a correção do local transfere a carga para a unidade da sala.
 
 ## SERE: inventário físico anual (`campanha.py`)
 
-- A CPAT abre a campanha do ano; cada unidade faz o seu (perfil "inventariante").
-- Dois métodos, escolhidos pela CPAT por unidade (padrão: sem lista):
-  - *sem lista*: o inventariante lê o número, vê o cadastro e confirma ("confere" / "não confere");
-  - *com lista*: marca encontrado / não encontrado e acrescenta bens fora da lista.
+- A CPAT abre a campanha anual; cada unidade realiza o próprio inventário (perfil inventariante).
+- Métodos, definidos pela CPAT por unidade (padrão: sem lista):
+  - sem lista: leitura do número, exibição do cadastro e confirmação ("confere" / "não confere");
+  - com lista: marcação de encontrado / não encontrado e inclusão de bens não listados.
 - Itens sem etiqueta são descritos; cada sala é marcada como conferida.
-- Envio pelo chefe da unidade e um supervisor. Bens registrados em salas conferidas e não lidos viram "não encontrados"; salas não conferidas não geram negativas.
-- A CPAT devolve (com motivo) ou processa o relatório. Os dados só entram no cadastro no processamento.
-- Regras de colisão, para relatórios processados em qualquer ordem:
-  1. Observação positiva mais recente que a última aplicada: atualiza local, carga, estado e responsável e limpa "não localizado".
-  2. Positiva mais antiga: só fica registrada.
-  3. Negativa: marca "não localizado" só se o bem continua registrado na sala e não houve observação posterior.
-  4. Campos editados no sistema depois da data da observação não são sobrescritos.
-  5. Ficam para decisão da CPAT: "não confere"; mesmo número em duas salas de relatórios diferentes com até 7 dias de diferença; números inexistentes, vagos ou baixados; itens sem etiqueta (com sugestão entre os não localizados).
-- Escolhas ainda a confirmar: um relatório por unidade por ano (correção por devolução); no método com lista, itens sem marcação numa sala conferida viram "não encontrado"; janela de 7 dias para "encontrado em dois lugares".
+- Envio pelo chefe da unidade e por supervisor. Bens registrados em salas conferidas e não lidos são considerados não encontrados; salas não conferidas não geram negativas.
+- A CPAT devolve (com motivo) ou processa o relatório. Os dados são aplicados ao cadastro apenas no processamento.
+- Regras de colisão, para processamento em qualquer ordem:
+  1. Observação positiva posterior à última aplicada: atualiza local, carga, estado e responsável; remove a marcação "não localizado".
+  2. Observação positiva anterior: apenas registro.
+  3. Observação negativa: marca "não localizado" somente se o bem permanece registrado na sala e não há observação posterior.
+  4. Campos editados no sistema após a data da observação não são sobrescritos.
+  5. Dependem de decisão da CPAT: "não confere"; mesmo número em salas de relatórios distintos com intervalo de até 7 dias; números inexistentes, vagos ou baixados; itens sem etiqueta.
+- Pendentes de confirmação: um relatório por unidade por ano, com correção por devolução; no método com lista, itens não marcados em sala conferida considerados não encontrados; intervalo de 7 dias para "encontrado em dois lugares".
 
 ## Contabilidade (`contabilidade.py`)
 
-- Planilha e SIAFI se complementam: o SIAFI tem o total por conta; a planilha, os bens. Os dois devem coincidir (conciliação). O sistema não acessa o SIAFI.
-- **Posto siafizado:** faz a própria contabilidade, somando todos os seus inventários, por conta. Saldo da conta = soma do valor inicial dos bens ativos. Cada conta tem uma conta de depreciação associada = depreciação acumulada dos bens ativos.
-- **Posto não siafizado:** a contabilidade é feita pelo EFNY, somando os bens de todos os postos não siafizados, por conta. Esses inventários são sempre em USD. O relatório ("EFNY - Não Siafizados") e a contabilidade de cada posto não siafizado só são visíveis para quem tem o perfil EFNY e para a CPAT.
-- **Bens de terceiros** (inventário com esse nome padronizado): bens que estão no posto mas não são da União (ex.: obra de arte de um funcionário, impressoras de contrato de locação). Não entram no SIAFI nem nas somas.
-- Valor residual e vida útil por conta, iguais aos da aba "Configurações" da planilha de patrimônio.
-- **Depreciação:**
-  - conta a partir da data de aquisição (primeira incorporação em qualquer inventário do MRE; o valor inicial é o valor nessa data) ou, se ela estiver vazia, da data de incorporação;
-  - a primeira parcela mensal entra no último dia do primeiro mês completo: um bem incorporado em 07/12/2026 ou em 01/01/2027 acumula a primeira parcela em 31/01/2027; incorporado em 02/01/2027, em 28/02/2027;
-  - depreciação acumulada = (valor − valor × residual) ÷ vida útil × meses, truncada nas casas decimais da moeda, bem a bem, limitada à vida útil.
-- Transferência entre inventários do mesmo posto não muda nada contabilmente: valor inicial e depreciação seguem com o bem (o destino mantém a data de aquisição).
-- Baixa parcial reduz o valor da conta e a depreciação associada a partir da sua data; os meses anteriores mostram o valor de então.
-- Os relatórios mostram o saldo no início e no fim do período e as movimentações que explicam a diferença (incorporações, transferências, baixas, baixas parciais e depreciação do período).
+- Planilha e SIAFI são complementares: o SIAFI registra o total por conta; a planilha, os bens. Os valores devem coincidir (conciliação). O sistema não acessa o SIAFI.
+- Posto siafizado: contabilidade própria, pela soma de todos os seus inventários, por conta. Saldo da conta: soma do valor inicial dos bens ativos. Conta de depreciação associada: depreciação acumulada dos bens ativos.
+- Posto não siafizado: contabilidade a cargo do EFNY, pela soma dos bens de todos os postos não siafizados, por conta. Esses inventários são sempre em USD. O relatório "EFNY - Não Siafizados" e a contabilidade de cada posto não siafizado são restritos aos perfis EFNY e CPAT.
+- Bens de terceiros (inventário de nome padronizado): bens que se encontram no posto e não pertencem à União (por exemplo, obra de arte de servidor, impressoras objeto de contrato de locação). Não são registrados no SIAFI nem integram as somas.
+- Valor residual e vida útil por conta, conforme a aba "Configurações" da planilha de patrimônio.
+- Depreciação:
+  - termo inicial: data de aquisição (primeira incorporação em inventário do MRE; o valor inicial é o dessa data) ou, na sua falta, data de incorporação;
+  - a primeira parcela mensal é acumulada no último dia do primeiro mês completo (incorporação em 07/12/2026 ou 01/01/2027: primeira parcela em 31/01/2027; incorporação em 02/01/2027: em 28/02/2027);
+  - depreciação acumulada = (valor − valor × residual) ÷ vida útil × meses, truncada nas casas decimais da moeda, por bem, limitada à vida útil.
+- Transferência entre inventários do mesmo posto não produz efeito contábil: valor inicial e depreciação acompanham o bem, mantida a data de aquisição.
+- Baixa parcial reduz o valor da conta e a depreciação associada a partir da sua data.
+- Os relatórios apresentam os saldos inicial e final do período e as movimentações que explicam a variação.
 
 ## Importação das planilhas (`importacao/planilha.py`)
 
-- Linhas com conta "indefinido" ou "rel. carga" (relação de carga) não são importadas e aparecem no relatório de ocorrências.
-- Números repetidos: só a primeira ocorrência é importada.
-- Inconsistências que não impedem a importação (baixa sem expediente, datas trocadas) entram como estão e ficam no relatório. Estado fora da lista entra vazio.
-- Defeitos de texto corrigidos na importação: "_x000D_" (quebra de linha do Windows gravada como texto) e acentos trocados por letras gregas em planilhas salvas em Windows configurado em grego ("INSERVΝVEL" → "INSERVÍVEL").
+- Linhas com conta "indefinido" ou "rel. carga" não são importadas e constam do relatório de ocorrências.
+- Números repetidos: importa-se apenas a primeira ocorrência.
+- Inconsistências não impeditivas (baixa sem expediente, datas incoerentes) são importadas como estão e constam do relatório. Estado fora da lista é importado em branco.
+- Correções de texto: remoção de "_x000D_" (quebra de linha gravada como texto) e restauração de acentos substituídos por letras gregas em planilhas salvas em sistema configurado em grego.
 
-## Pendências e ideias
+## Pendências
 
-- Coleta sem conexão, para postos com internet ruim.
-- Resultado "encontrado incompleto" na verificação (conjuntos com peças faltando).
-- Despacho da CPAT ligado a cada movimentação (dar ciência e orientar).
-- Registro manual do saldo SIAFI por conta, para mostrar a diferença na conciliação.
-- Busca de bens restrita a alguns inventários, a um posto ou a um continente.
-- Descrições padronizadas e número de série em campo próprio.
+- Coleta sem conexão.
+- Resultado "encontrado incompleto" para conjuntos com peças faltantes.
+- Despacho da CPAT vinculado a cada movimentação.
+- Registro do saldo SIAFI por conta, para conciliação.
+- Busca restrita a inventários, posto ou continente.
+- Padronização de descrições; número de série em campo próprio.
+- Bens com quantidade ou composição estruturada (conjuntos; itens idênticos controlados por contagem). Requer conversão das planilhas.
 - PDF do relatório anual da unidade (SERE).
-- Interface no celular: tabelas largas viram cartões; opções da coleta recolhidas.
+- Adequação das telas ao celular.
