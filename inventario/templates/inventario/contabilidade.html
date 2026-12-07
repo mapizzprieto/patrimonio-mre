@@ -27,9 +27,9 @@
 </script>
 {% endblock %}
 {% block conteudo %}
-<nav class="trilha"><a href="{% url 'inicio' %}">Início</a>{% if posto %} › <a href="{% url 'posto' posto.pk %}">{{ posto }}</a>{% endif %} › Contabilidade</nav>
+<nav class="trilha"><a href="{% url 'inicio' %}">Início</a>{% if posto %} › <a href="{% url 'posto' posto.pk %}">{{ posto }}</a> › Contabilidade{% else %} › EFNY - Não Siafizados{% endif %}</nav>
 <div class="cabecalho-pag">
-  <h1>{% if efny %}Contabilidade – EFNY{% else %}Contabilidade{% endif %}<small>{% if efny %}postos não siafizados · USD{% else %}{{ posto }}{% for m in rel.moedas %} · {{ m }}{% endfor %}{% endif %}</small></h1>
+  <h1>{% if efny %}EFNY - Não Siafizados{% else %}Contabilidade{% endif %}<small>{% if efny %}contabilidade dos postos não siafizados · USD{% else %}{{ posto }}{% for m in rel.moedas %} · {{ m }}{% endfor %}{% endif %}</small></h1>
 </div>
 {% if aviso_siafi %}<p class="aviso">{{ aviso_siafi }}{% if posto.siafizado is False %} <a href="{% url 'contabilidade_efny' %}{% if mes %}?mes={{ mes }}{% endif %}">Abrir o consolidado do EFNY</a>.{% endif %}</p>{% endif %}
 

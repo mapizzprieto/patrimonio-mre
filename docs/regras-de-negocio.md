@@ -63,7 +63,7 @@ Regras definidas com a área de patrimônio durante o desenvolvimento do protót
 
 - Planilha e SIAFI se complementam: o SIAFI tem o total por conta; a planilha, os bens. Os dois devem coincidir (conciliação). O sistema não acessa o SIAFI.
 - **Posto siafizado:** faz a própria contabilidade, somando todos os seus inventários, por conta. Saldo da conta = soma do valor inicial dos bens ativos. Cada conta tem uma conta de depreciação associada = depreciação acumulada dos bens ativos.
-- **Posto não siafizado:** a contabilidade é feita pelo EFNY, somando os bens de todos os postos não siafizados, por conta. Esses inventários são sempre em USD.
+- **Posto não siafizado:** a contabilidade é feita pelo EFNY, somando os bens de todos os postos não siafizados, por conta. Esses inventários são sempre em USD. O relatório ("EFNY - Não Siafizados") e a contabilidade de cada posto não siafizado só são visíveis para quem tem o perfil EFNY e para a CPAT.
 - **Bens de terceiros** (inventário com esse nome padronizado): bens que estão no posto mas não são da União (ex.: obra de arte de um funcionário, impressoras de contrato de locação). Não entram no SIAFI nem nas somas.
 - Valor residual e vida útil por conta, iguais aos da aba "Configurações" da planilha de patrimônio.
 - **Depreciação:**

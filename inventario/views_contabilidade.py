@@ -5,6 +5,7 @@ from django.contrib.auth.decorators import login_required
 from django.shortcuts import get_object_or_404, render
 
 from . import contabilidade as ct
+from .permissoes import exigir_efny, ve_efny
 from .models import Inventario, Posto, Vinculo
 
 
@@ -154,6 +155,8 @@ def _navegacao(ini, mes):
 @login_required
 def contabilidade_posto(request, pk):
     posto = get_object_or_404(Posto, pk=pk)
+    if posto.siafizado is False:
+        exigir_efny(request.user)  # posto não siafizado: a contabilidade é do EFNY
     ini, fim, mes = _periodo(request)
     invs = posto.inventarios.filter(terceiros=False)
     qs = Vinculo.objects.filter(numero__inventario__in=invs)
@@ -166,7 +169,7 @@ def contabilidade_posto(request, pk):
     return _render(request, rel, {
         "titulo": f"Contabilidade – {posto}", "posto": posto, "rel": rel, "ini": ini, "fim": fim, "mes": mes,
         "anterior": ant, "proximo": prox, "inventarios": invs,
-        "terceiros": posto.inventarios.filter(terceiros=True),
+        "terceiros": posto.inventarios.filter(terceiros=True), "ve_efny": ve_efny(request.user),
         "aviso_siafi": None if posto.siafizado else (
             "Este posto não é siafizado: sua contabilidade é feita pelo EFNY, no consolidado dos postos não siafizados."
             if posto.siafizado is False else "A siafização deste posto não está informada."),
@@ -175,6 +178,7 @@ def contabilidade_posto(request, pk):
 
 @login_required
 def contabilidade_efny(request):
+    exigir_efny(request.user)
     ini, fim, mes = _periodo(request)
     invs = Inventario.objects.filter(posto__siafizado=False, terceiros=False).select_related("posto")
     fora_moeda = [i for i in invs if i.moeda != "USD"]
@@ -184,14 +188,14 @@ def contabilidade_efny(request):
     if request.GET.get("formato") == "xlsx":
         _arvore(rel, list(invs_ok), por_posto=True)
         resumo = _resumo_postos(rel, Posto.objects.filter(siafizado=False).order_by("nome"), invs, fim)
-        return _planilha(rel, "Contabilidade – EFNY (postos não siafizados)", "USD", qs, True,
-                         "Contabilidade EFNY", postos=resumo)
+        return _planilha(rel, "EFNY – Não Siafizados", "USD", qs, True,
+                         "EFNY - Nao Siafizados", postos=resumo)
     ant, prox = _navegacao(ini, mes)
     _arvore(rel, list(invs_ok), por_posto=True)
     return _render(request, rel, {
         "resumo_postos": (resumo := _resumo_postos(rel, Posto.objects.filter(siafizado=False).order_by("nome"), invs, fim)),
         "resumo_continentes": _por_continente(resumo),
-        "titulo": "Contabilidade – EFNY (postos não siafizados)", "efny": True, "rel": rel, "ini": ini, "fim": fim,
+        "titulo": "EFNY – Não Siafizados", "efny": True, "rel": rel, "ini": ini, "fim": fim,
         "mes": mes, "anterior": ant, "proximo": prox, "inventarios": invs_ok,
         "postos": Posto.objects.filter(siafizado=False).order_by("nome"),
         "nao_informados": Posto.objects.filter(siafizado__isnull=True).order_by("nome"),
@@ -205,6 +209,8 @@ def contabilidade_itens(request):
     from .models import Conta
     ini, fim, _ = _periodo(request)
     inv = get_object_or_404(Inventario, pk=request.GET.get("inventario"))
+    if inv.posto.siafizado is False:
+        exigir_efny(request.user)
     conta = get_object_or_404(Conta, pk=request.GET.get("conta"))
     qs = Vinculo.objects.filter(numero__inventario=inv, bem__conta=conta)
     rel = ct.relatorio(qs, ini, fim, agrupar=lambda v: v.pk)

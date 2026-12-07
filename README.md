@@ -39,15 +39,16 @@ Todas as tabelas têm histórico automático de alterações (quem, quando, valo
 
 **SERE** (`inventario/unidades.py`, `inventario/campanha.py`): carga por unidade, salas com unidade responsável e o inventário físico anual — a CPAT abre a campanha, cada unidade confere as suas salas e envia o relatório, a CPAT devolve ou processa.
 
-**Contabilidade** (`inventario/contabilidade.py`): saldo de cada conta e da depreciação associada, por mês ou período, com as movimentações que explicam a diferença entre o início e o fim. Um relatório por posto siafizado e o consolidado do EFNY (postos não siafizados, em USD), com detalhamento conta → posto → inventário → bem e planilha para baixar. O cálculo reproduz o da planilha de patrimônio e foi conferido, bem a bem, contra planilhas reais.
+**Contabilidade** (`inventario/contabilidade.py`): saldo de cada conta e da depreciação associada, por mês ou período, com as movimentações que explicam a diferença entre o início e o fim. Um relatório por posto siafizado e o consolidado "EFNY - Não Siafizados" (em USD, visível só para o EFNY e a CPAT), com detalhamento conta → posto → inventário → bem e planilha para baixar. O cálculo reproduz o da planilha de patrimônio e foi conferido, bem a bem, contra planilhas reais.
 
 **Acesso** (`inventario/permissoes.py`, `inventario/pedidos_acesso.py`): qualquer pessoa pode se cadastrar e pedir um perfil; a CPAT aprova.
 
 | Perfil | Pode |
 |---|---|
-| Consulta | Ver tudo. |
+| Consulta | Ver tudo, exceto a contabilidade dos postos não siafizados. |
 | Operador | Movimentar e verificar os inventários dos postos indicados. |
 | Inventariante | Fazer o inventário físico anual das unidades indicadas (SERE). |
+| EFNY | Ver a contabilidade dos postos não siafizados ("EFNY - Não Siafizados"). Pode ser somado a outro perfil. |
 | CPAT | Tudo, em todos os postos; aprova pedidos de acesso; cadastra unidades e contas. |
 
 **Importação** (`inventario/importacao/planilha.py`): lê uma planilha de patrimônio no modelo da CPAT e gera um relatório das ocorrências (linhas não importadas, datas inconsistentes, baixas sem expediente etc.).

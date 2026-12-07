@@ -40,8 +40,11 @@ def aprovar(sol, *, por, resposta=""):
         perfil.save()
     elif sol.tipo == T.INVENTARIANTE:
         perfil.unidades.add(*sol.unidades.all())
+    elif sol.tipo == T.EFNY:
+        perfil.efny = True  # quem já tinha outro perfil continua com ele e ganha o acesso EFNY
+        perfil.save()
     else:
-        if perfil.tipo == T.INVENTARIANTE and not novo:
+        if perfil.tipo in (T.INVENTARIANTE, T.EFNY) and not novo:
             perfil.tipo = T.OPERADOR  # operador também pode ser inventariante; as unidades continuam
             perfil.save()
         perfil.postos.add(*sol.postos.all())

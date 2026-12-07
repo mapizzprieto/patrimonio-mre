@@ -404,6 +404,7 @@ class PerfilUsuario(models.Model):
         CPAT = "cpat", "CPAT (todos os postos)"
         OPERADOR = "operador", "Operador (postos indicados)"
         INVENTARIANTE = "inventariante", "Inventariante de unidade da SERE"
+        EFNY = "efny", "EFNY – contabilidade dos não siafizados"
 
     usuario = models.OneToOneField("auth.User", on_delete=models.CASCADE, related_name="perfil")
     tipo = models.CharField(max_length=13, choices=Tipo.choices, default=Tipo.OPERADOR)
@@ -411,6 +412,9 @@ class PerfilUsuario(models.Model):
                                     help_text="Só para operadores. Normalmente um posto; outros em caso de apoio.")
     unidades = models.ManyToManyField("Unidade", blank=True, related_name="inventariantes",
                                       help_text="Unidades cujo inventário físico anual a pessoa pode fazer.")
+    efny = models.BooleanField(
+        "acesso EFNY", default=False,
+        help_text="Vê a contabilidade dos postos não siafizados (EFNY), além do que o perfil já permite.")
     history = HistoricalRecords()
 
     class Meta:

@@ -1142,9 +1142,17 @@ class ContabilidadeTests(Base):
     def test_telas(self):
         from django.contrib.auth.models import User
         from django.urls import reverse
-        self.client.force_login(User.objects.create_user("u"))
+        from .models import PerfilUsuario
+        u = User.objects.create_user("u")
+        self.client.force_login(u)
         self.novo()
         Posto.objects.filter(pk=self.londres.posto_id).update(siafizado=False)
+        # consolidado dos não siafizados: só EFNY e CPAT
+        self.assertEqual(self.client.get(reverse("contabilidade_efny")).status_code, 403)
+        self.assertEqual(self.client.get(reverse("contabilidade_posto", args=[self.londres.posto_id])).status_code, 403)
+        self.assertNotContains(self.client.get(reverse("inicio")), "EFNY - Não Siafizados")
+        PerfilUsuario.objects.create(usuario=u, tipo="efny")
+        self.assertContains(self.client.get(reverse("inicio")), "EFNY - Não Siafizados")
         r = self.client.get(reverse("contabilidade_posto", args=[self.seul.posto_id]), {"mes": "2024-02"})
         self.assertContains(r, "123110303")
         self.assertContains(r, "-0,75")
@@ -1173,3 +1181,26 @@ class ContabilidadeTests(Base):
         self.assertContains(r, "Laminadora")
         self.assertContains(r, "incorporado em 10/01/2024")
         self.assertContains(r, "incorporação")
+
+
+
+class PerfilEfnyTests(Base):
+    def test_pedido_efny_aprovado_mantem_perfil_anterior(self):
+        from django.contrib.auth.models import User
+        from . import pedidos_acesso
+        from .models import PerfilUsuario
+        from .permissoes import ve_efny
+        cpat = User.objects.create_user("cpat")
+        PerfilUsuario.objects.create(usuario=cpat, tipo="cpat")
+        op = User.objects.create_user("op")
+        PerfilUsuario.objects.create(usuario=op, tipo="operador").postos.set([self.seul.posto])
+        self.assertFalse(ve_efny(op))
+        sol = pedidos_acesso.solicitar(usuario=op, tipo="efny", postos=[], justificativa="trabalho no EFNY")
+        pedidos_acesso.aprovar(sol, por=cpat)
+        op.perfil.refresh_from_db()
+        self.assertEqual((op.perfil.tipo, op.perfil.efny), ("operador", True))
+        self.assertTrue(ve_efny(op))
+        novo = User.objects.create_user("novo")
+        pedidos_acesso.aprovar(pedidos_acesso.solicitar(usuario=novo, tipo="efny", postos=[], justificativa="x"), por=cpat)
+        self.assertEqual(novo.perfil.tipo, "efny")
+        self.assertTrue(ve_efny(novo) and ve_efny(cpat))

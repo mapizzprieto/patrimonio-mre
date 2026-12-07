@@ -17,6 +17,17 @@ def eh_cpat(user):
     return user.is_superuser or (p is not None and p.tipo == PerfilUsuario.Tipo.CPAT)
 
 
+def ve_efny(user):
+    """Contabilidade dos postos não siafizados: só EFNY e CPAT."""
+    p = perfil(user)
+    return eh_cpat(user) or (p is not None and (p.efny or p.tipo == PerfilUsuario.Tipo.EFNY))
+
+
+def exigir_efny(user):
+    if not ve_efny(user):
+        raise PermissionDenied("A contabilidade dos postos não siafizados é restrita ao EFNY e à CPAT.")
+
+
 def postos_que_opera(user):
     if eh_cpat(user):
         return Posto.objects.all()

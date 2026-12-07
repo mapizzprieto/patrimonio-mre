@@ -69,7 +69,16 @@ def perfil_rotulo(user):
     p = perfil(user)
     if p is None:
         return "consulta"
-    return "inventariante" if p.tipo == "inventariante" else "operador"
+    if p.tipo == "efny":
+        return "EFNY"
+    rotulo = "inventariante" if p.tipo == "inventariante" else "operador"
+    return rotulo + (" · EFNY" if p.efny else "")
+
+
+@register.filter
+def efny(user):
+    from ..permissoes import ve_efny
+    return ve_efny(user)
 
 
 @register.filter
