@@ -837,7 +837,7 @@ class CampanhaTests(Base):
 
     def test_campo_alterado_depois_da_observacao_nao_e_sobrescrito(self):
         ry = self.rel(self.y, self.iy)
-        self.ler(ry, self.x, self.b, 1, self.iy, estado="ruim")
+        self.ler(ry, self.x, self.b, 1, self.iy, estado="pessimo")
         self.conferir_e_enviar(ry, self.x, 1, self.iy)
         self.b.estado = "bom"
         self.b.save()  # CPAT corrigiu depois da coleta
@@ -1204,3 +1204,56 @@ class PerfilEfnyTests(Base):
         pedidos_acesso.aprovar(pedidos_acesso.solicitar(usuario=novo, tipo="efny", postos=[], justificativa="x"), por=cpat)
         self.assertEqual(novo.perfil.tipo, "efny")
         self.assertTrue(ve_efny(novo) and ve_efny(cpat))
+
+
+class CorrecoesCpatTests(Base):
+    def test_eliminar_registro_no_meio_vira_vago_e_no_fim_libera(self):
+        a, b, c = self.novo(), self.novo(), self.novo()
+        self.assertEqual(s.eliminar_registro(vinculo=b, motivo="duplicado", data=date(2024, 2, 1)), "vago")
+        n2 = Numero.objects.get(inventario=self.seul, numero=2)
+        self.assertIsNone(n2.bem_id)
+        self.assertIn("duplicado", n2.observacao)
+        self.assertEqual(s.eliminar_registro(vinculo=c, motivo="engano", data=date(2024, 2, 1)), "liberado")
+        self.assertFalse(Numero.objects.filter(inventario=self.seul, numero=3).exists())
+        self.assertEqual(self.novo().numero.numero, 3)
+
+    def test_eliminar_exige_bem_sem_trajetoria(self):
+        v = self.novo()
+        s.transferir(vinculo_origem=v, inventario_destino=self.londres, data=date(2024, 3, 1), expediente="MM 2",
+                     valor_inicial=Decimal("100"))
+        with self.assertRaises(ValidationError):
+            s.eliminar_registro(vinculo=v, motivo="x", data=date(2024, 3, 2))
+
+    def test_tela_so_para_cpat(self):
+        from django.contrib.auth.models import User
+        from django.urls import reverse
+        from .models import PerfilUsuario
+        v = self.novo()
+        op = User.objects.create_user("op")
+        PerfilUsuario.objects.create(usuario=op, tipo="operador").postos.set([self.seul.posto])
+        self.client.force_login(op)
+        self.assertEqual(self.client.get(reverse("eliminar_registro", args=[v.pk])).status_code, 403)
+        cp = User.objects.create_user("cp")
+        PerfilUsuario.objects.create(usuario=cp, tipo="cpat")
+        self.client.force_login(cp)
+        r = self.client.post(reverse("eliminar_registro", args=[v.pk]), {"motivo": "duplicado"})
+        self.assertRedirects(r, reverse("inventario", args=[self.seul.pk]))
+
+
+class TerceirosSemContaTests(Base):
+    def test_conta_facultativa_so_em_terceiros(self):
+        t = Inventario.objects.create(posto=self.seul.posto, nome="Bens de terceiros", moeda="USD")
+        v = s.incorporar(inventario=t, conta=None, data=date(2024, 1, 1), expediente="MM 1", forma=F.OUTRA,
+                         descricao="Impressora da empresa X, locação")
+        self.assertIsNone(v.bem.conta)
+        with self.assertRaises(ValidationError):
+            s.incorporar(inventario=self.seul, conta=None, data=date(2024, 1, 1), expediente="MM 1", forma=F.COMPRA,
+                         descricao="Mesa")
+        with self.assertRaises(ValidationError):  # terceiros → patrimônio é incorporação, não transferência
+            s.transferir(vinculo_origem=v, inventario_destino=self.seul, data=date(2024, 2, 1), expediente="MM 2",
+                         valor_inicial=Decimal("10"))
+
+    def test_ruim_vira_pessimo_na_importacao(self):
+        from .importacao.planilha import ESTADOS
+        self.assertEqual(ESTADOS["RUIM"], "pessimo")
+        self.assertNotIn("ruim", Vinculo.Estado.values)

@@ -21,7 +21,7 @@ from ..models import Bem, Conta, Inventario, Numero, Posto, Vinculo
 
 MOEDAS = {"GBP": "GBP", "£": "GBP", "USD": "USD", "US$": "USD", "$": "USD", "EUR": "EUR", "€": "EUR",
           "BRL": "BRL", "R$": "BRL"}
-ESTADOS = {"BOM": "bom", "REGULAR": "regular", "RUIM": "ruim", "PÉSSIMO": "pessimo", "PESSIMO": "pessimo", "PÉSSIMA": "pessimo", "PESSIMA": "pessimo",
+ESTADOS = {"BOM": "bom", "REGULAR": "regular", "RUIM": "pessimo", "PÉSSIMO": "pessimo", "PESSIMO": "pessimo", "PÉSSIMA": "pessimo", "PESSIMA": "pessimo",
            "INSERVÍVEL": "inservivel", "INSERVIVEL": "inservivel"}
 VAGOS = {"VAGO", "NÚMERO VAGO", "NUMERO VAGO"}
 # Convenção das planilhas para "data de incorporação desconhecida" (bem já estava no posto quando o
@@ -230,6 +230,7 @@ def importar(caminho, posto_nome, inventario_nome, moeda=None, exige_chancelaria
     contas_por_grupo = {c.grupo_antigo: c for c in contas.values() if c.grupo_antigo is not None}
 
     posto, _ = Posto.objects.get_or_create(nome=posto_nome, defaults={"exige_chancelaria": exige_chancelaria})
+    inventario_nome = Inventario.nome_padrao(inventario_nome)
     inventario, criado = Inventario.objects.get_or_create(posto=posto, nome=inventario_nome, defaults={"moeda": moeda})
     if not criado and inventario.numeros.exists():
         raise ErroImportacao(f"O inventário {inventario} já tem números registrados. Importação cancelada.")
@@ -259,11 +260,13 @@ def importar(caminho, posto_nome, inventario_nome, moeda=None, exige_chancelaria
 
         conta_txt = _texto(linha["Conta SIAFI"]).rstrip(".")
         conta = contas.get(conta_txt)
-        if conta is None:
+        if conta is None and inventario.terceiros:
+            pass  # bens de terceiros: conta facultativa (manual, 6.2.2)
+        elif conta is None:
             res.add("Sem conta SIAFI válida", linha, f"conta '{conta_txt or '(vazia)'}', grupo '{_texto(linha.get('Grupo antigo'))}'", False)
             continue
         grupo = _inteiro(linha.get("Grupo antigo"))
-        if grupo is not None and contas_por_grupo.get(grupo) not in (None, conta):
+        if conta is not None and grupo is not None and contas_por_grupo.get(grupo) not in (None, conta):
             res.add("Grupo antigo não corresponde à conta", linha,
                     f"grupo {grupo} → {contas_por_grupo[grupo].codigo}, conta informada {conta.codigo}", True)
 

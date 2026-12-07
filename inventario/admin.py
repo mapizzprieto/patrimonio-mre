@@ -202,7 +202,7 @@ class VinculoAdmin(SimpleHistoryAdmin):
 
     @admin.display(description="conta", ordering="bem__conta__codigo")
     def conta(self, obj):
-        return obj.bem.conta.codigo
+        return obj.bem.conta.codigo if obj.bem.conta_id else "—"
 
     @admin.display(description="situação")
     def situacao_hoje(self, obj):

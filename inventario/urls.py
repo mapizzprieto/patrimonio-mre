@@ -30,6 +30,7 @@ urlpatterns = [
     path("bem/<int:pk>/", v.ficha, name="ficha"),
     path("bem/<int:pk>/baixar/", v.baixar, name="baixar"),
     path("bem/<int:pk>/baixa-parcial/", v.baixa_parcial, name="baixa_parcial"),
+    path("bem/<int:pk>/eliminar/", v.eliminar_registro, name="eliminar_registro"),
     path("bem/<int:pk>/reincorporar/", v.reincorporar, name="reincorporar"),
     path("bem/<int:pk>/editar/", v.editar, name="editar"),
     path("inventario/<int:pk>/locais/", v.locais, name="locais"),

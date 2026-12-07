@@ -405,7 +405,7 @@ def _retrato(verif, ls):
         "signatarios": signatarios(verif.inventario),
         "listas": {
             "1": [lt(l) for l in ls[1]], "2": [lt(l) for l in ls[2]],
-            "3": [{"numero": v.numero.numero, "descricao": v.descricao, "local": v.onde, "conta": v.bem.conta.codigo}
+            "3": [{"numero": v.numero.numero, "descricao": v.descricao, "local": v.onde, "conta": v.bem.conta.codigo if v.bem.conta_id else ""}
                   for v in ls[3]],
             "4": [{"local": str(s.local), "descricao": s.descricao, "estado": s.get_estado_display() or "",
                    "identificado": s.vinculo_identificado.numero.numero if s.vinculo_identificado_id else None,

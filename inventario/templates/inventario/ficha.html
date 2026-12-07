@@ -9,6 +9,7 @@
     {% if pode_baixar %}<a class="btn sec" href="{% url 'baixa_parcial' v.pk %}">Baixa parcial</a>
     <a class="btn sec perigo-sec" href="{% url 'baixar' v.pk %}">Baixar</a>{% endif %}
     {% if pode_reincorporar %}<a class="btn" href="{% url 'reincorporar' v.pk %}">Reincorporar</a>{% endif %}
+    {% if user|cpat %}<a class="btn sec perigo-sec" href="{% url 'eliminar_registro' v.pk %}" title="Registro feito por equívoco">Eliminar registro</a>{% endif %}
   </span>{% endif %}
 </div>
 

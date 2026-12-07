@@ -28,6 +28,12 @@ def _exigir_expediente(expediente):
         raise ValidationError("Toda incorporação e toda baixa exigem expediente.")
 
 
+def _exigir_conta(inventario, conta):
+    """Conta SIAFI é obrigatória, exceto em bens de terceiros (manual, 6.2.2)."""
+    if conta is None and not inventario.terceiros:
+        raise ValidationError("Informe a conta SIAFI.")
+
+
 def _atribuir_numero(inventario, bem, numero_vago=None):
     """Próximo número livre do inventário ou, se indicado, um número vago (o uso do vago deve constar do
     expediente de incorporação)."""
@@ -50,6 +56,7 @@ def incorporar(*, inventario, conta, data, expediente, forma, descricao, valor_i
     _exigir_expediente(expediente)
     if forma in (Forma.TRANSFERENCIA, Forma.REINCORPORACAO):
         raise ValidationError("Use transferir() ou reincorporar().")
+    _exigir_conta(inventario, conta)
     bem = _salvar(Bem(conta=conta, data_incorporacao_original=data_incorporacao_original))
     numero = _atribuir_numero(inventario, bem, numero_vago)
     return _salvar(Vinculo(
@@ -103,6 +110,7 @@ def incorporar_lote(*, inventario, conta, data, expediente, forma, itens=None, q
     if erros:
         raise ValidationError(erros[:20] + ([f"... e mais {len(erros) - 20}"] if len(erros) > 20 else []))
 
+    _exigir_conta(inventario, conta)
     bens = bulk_create_with_history(
         [Bem(conta=conta, data_incorporacao_original=d.get("data_incorporacao_original")) for d in dados], Bem
     )
@@ -131,6 +139,9 @@ def transferir(*, vinculo_origem, inventario_destino, data, expediente, valor_in
         raise ValidationError("O bem não está ativo no inventário de origem.")
     if origem.numero.inventario_id == inventario_destino.pk:
         raise ValidationError("Origem e destino são o mesmo inventário.")
+    if origem.numero.inventario.terceiros != inventario_destino.terceiros:
+        raise ValidationError("Bem de terceiros não se transfere para o patrimônio (nem o contrário): "
+                              "baixe de um lado e incorpore do outro, com o valor de mercado (manual, 6.7).")
     origem.data_baixa = data
     origem.expediente_baixa = expediente
     origem.motivo_baixa = Motivo.TRANSFERENCIA
@@ -297,3 +308,36 @@ def baixa_parcial(*, vinculo, data, expediente, pecas, quantidade, total_pecas, 
     bp.full_clean()
     bp.save()
     return bp
+
+
+# ---------------------------------------------------------------- correções da CPAT
+
+@transaction.atomic
+def eliminar_registro(*, vinculo, motivo, data):
+    """Registro feito por equívoco (manual, 2.9): some do inventário. Se o número não for o último do
+    inventário, fica como número vago; se for, é liberado. Só para bens sem trajetória (um único vínculo)."""
+    from .models import BaixaParcial, Leitura
+    if not (motivo or "").strip():
+        raise ValidationError("Informe o motivo.")
+    v = Vinculo.objects.select_for_update().select_related("numero__inventario", "bem").get(pk=vinculo.pk)
+    numero, bem = v.numero, v.bem
+    if Vinculo.objects.filter(bem=bem).exclude(pk=v.pk).exists() or numero.vinculos.exclude(pk=v.pk).exists():
+        raise ValidationError("O bem tem outros vínculos (transferência ou reincorporação): corrija caso a caso.")
+    if BaixaParcial.objects.filter(vinculo=v).exists():
+        raise ValidationError("O bem tem baixa parcial registrada: corrija caso a caso.")
+    ultimo = not numero.inventario.numeros.filter(numero__gt=numero.numero).exists()
+    # leituras de verificações passam a apontar para um número vago ou inexistente
+    Leitura.objects.filter(vinculo=v).update(
+        vinculo=None, resultado=Leitura.Resultado.INEXISTENTE if ultimo else Leitura.Resultado.VAGO)
+    v.delete()
+    if ultimo:
+        numero.delete()
+        situacao = "liberado"
+    else:
+        numero.bem = None
+        numero.observacao = f"Registro eliminado por equívoco em {data:%d/%m/%Y}: {motivo.strip()}"
+        numero._change_reason = "Registro eliminado pela CPAT"
+        numero.save()
+        situacao = "vago"
+    bem.delete()
+    return situacao

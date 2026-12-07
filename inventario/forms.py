@@ -78,7 +78,8 @@ class _Comuns(forms.Form):
 
 
 class IncorporarForm(_Comuns):
-    conta = forms.ModelChoiceField(Conta.objects.all())
+    conta = forms.ModelChoiceField(Conta.objects.all(), required=False,
+                                   help_text="Obrigatória, exceto em bens de terceiros.")
     forma = forms.ChoiceField(label="Forma de incorporação", choices=FORMAS_NOVAS)
     descricao = forms.CharField(label="Descrição", widget=forms.Textarea(attrs={"rows": 3}))
     data_incorporacao_original = forms.DateField(
@@ -98,7 +99,8 @@ class IncorporarForm(_Comuns):
 
 
 class LoteForm(_Comuns):
-    conta = forms.ModelChoiceField(Conta.objects.all())
+    conta = forms.ModelChoiceField(Conta.objects.all(), required=False,
+                                   help_text="Obrigatória, exceto em bens de terceiros.")
     forma = forms.ChoiceField(label="Forma de incorporação", choices=FORMAS_NOVAS)
     descricao = forms.CharField(label="Descrição comum", widget=forms.Textarea(attrs={"rows": 2}), required=False,
                                 help_text="Usada para todos os bens quando se informa só a quantidade.")
@@ -227,7 +229,7 @@ class VinculoEditForm(forms.ModelForm):
             del self.fields["unidade_responsavel"]
         if pode_alterar_conta:
             self.fields["conta"].initial = v.bem.conta_id
-            self.fields["conta"].required = True
+            self.fields["conta"].required = not v.numero.inventario.terceiros
         else:
             del self.fields["conta"]
         if v.forma_incorporacao == Vinculo.Forma.TRANSFERENCIA:
@@ -264,3 +266,8 @@ class BaixaParcialForm(forms.Form):
                                 help_text="Corrija a quantidade das peças baixadas. O total do cabeçalho "
                                           "(\"COM N PEÇAS\") é atualizado na conferência.")
     observacoes = forms.CharField(label="Observações", widget=forms.Textarea(attrs={"rows": 2}), required=False)
+
+
+class EliminarRegistroForm(forms.Form):
+    motivo = forms.CharField(label="Motivo", widget=forms.Textarea(attrs={"rows": 3}),
+                             help_text="Ex.: bem incorporado em duplicidade; registro de bem de consumo.")

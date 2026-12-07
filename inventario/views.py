@@ -433,6 +433,33 @@ def baixar(request, pk):
 
 
 @login_required
+def eliminar_registro(request, pk):
+    """CPAT: elimina registro feito por equívoco (manual, 2.9)."""
+    from datetime import date
+    if not eh_cpat(request.user):
+        raise PermissionDenied
+    v = _vinculo(request, pk)
+    inv = v.numero.inventario
+    ultimo = not inv.numeros.filter(numero__gt=v.numero.numero).exists()
+    form = f.EliminarRegistroForm(request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        try:
+            situacao = s.eliminar_registro(vinculo=v, motivo=form.cleaned_data["motivo"], data=date.today())
+        except ValidationError as e:
+            _erros(form, e)
+        else:
+            messages.success(request, f"Registro eliminado. O número {v.numero.numero} ficou "
+                                      f"{'livre para a próxima incorporação' if situacao == 'liberado' else 'como número vago'}.")
+            return redirect("inventario", inv.pk)
+    return _operacao(request, titulo="Eliminar registro", form=form, botao="Eliminar registro", voltar=v, contexto=inv,
+                     resumo=[("Bem", f"nº {v.numero.numero} – {v.descricao}"),
+                             ("Efeito", "o número é o último do inventário e ficará livre" if ultimo else
+                              "o número ficará registrado como vago"),
+                             ("Atenção", "o registro some do inventário; o histórico da eliminação fica no número")],
+                     resumo_titulo="Registro feito por equívoco (manual, 2.9)")
+
+
+@login_required
 def baixa_parcial(request, pk):
     v = _vinculo(request, pk)
     if v.data_baixa:

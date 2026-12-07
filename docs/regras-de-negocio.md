@@ -11,7 +11,10 @@ Regras definidas com a área de patrimônio durante o desenvolvimento do protót
 
 - Alteração livre, sem expediente: localização, estado, responsável e observações.
 - Demais campos: o manual exige expediente que descreva a situação anterior e a alteração. O sistema não impõe essa exigência, à semelhança das planilhas.
-- Bem não encontrado permanece ativo até a baixa formal. O registro em observações é facultativo.
+- Bem não encontrado permanece ativo até a baixa formal. O manual (3.4.3) exige o registro em observações, com a data do levantamento; o registro é feito após a conclusão do inventário, pois a verificação física ocorre em várias passagens, cada uma ajustando a anterior. Durante a verificação, o registro é facultativo.
+- Estados de conservação, conforme o manual (9.1): Bom, Regular, Péssimo e Inservível. O estado "Ruim" das planilhas é convertido em "Péssimo".
+- A baixa é permitida para qualquer bem. A declaração de inservibilidade e sua classificação (ocioso, recuperável, antieconômico, irrecuperável), exigidas pela legislação, constam do expediente que informa a movimentação; o sistema não as controla nem registra o motivo da baixa.
+- A CPAT pode alterar ou eliminar qualquer registro. Registro feito por equívoco (manual, 2.9) é eliminado pela CPAT: o número fica vago, salvo se for o último do inventário, caso em que é liberado.
 - Bem encontrado sem registro: a incorporação constitui processo distinto da verificação.
 
 ## Números e vínculos (`services.py`)
@@ -62,7 +65,7 @@ Regras definidas com a área de patrimônio durante o desenvolvimento do protót
 - Planilha e SIAFI são complementares: o SIAFI registra o total por conta; a planilha, os bens. Os valores devem coincidir (conciliação). O sistema não acessa o SIAFI.
 - Posto siafizado: contabilidade própria, pela soma de todos os seus inventários, por conta. Saldo da conta: soma do valor inicial dos bens ativos. Conta de depreciação associada: depreciação acumulada dos bens ativos.
 - Posto não siafizado: contabilidade a cargo do EFNY, pela soma dos bens de todos os postos não siafizados, por conta. Esses inventários são sempre em USD. O relatório "EFNY - Não Siafizados" e a contabilidade de cada posto não siafizado são restritos aos perfis EFNY e CPAT.
-- Bens de terceiros (inventário de nome padronizado): bens que se encontram no posto e não pertencem à União (por exemplo, obra de arte de servidor, impressoras objeto de contrato de locação). Não são registrados no SIAFI nem integram as somas.
+- Bens de terceiros (inventário de nome padronizado): bens que se encontram no posto e não pertencem à União (por exemplo, obra de arte de servidor, impressoras objeto de contrato de locação). Não são registrados no SIAFI nem integram as somas. Conta e valor são facultativos (manual, 6.2.2). A passagem de um bem de terceiros para o patrimônio é feita por baixa e nova incorporação, com o valor de mercado (manual, 6.7).
 - Valor residual e vida útil por conta, conforme a aba "Configurações" da planilha de patrimônio.
 - Depreciação:
   - termo inicial: data de aquisição (primeira incorporação em inventário do MRE; o valor inicial é o dessa data) ou, na sua falta, data de incorporação;
@@ -80,6 +83,8 @@ Regras definidas com a área de patrimônio durante o desenvolvimento do protót
 - Correções de texto: remoção de "_x000D_" (quebra de linha gravada como texto) e restauração de acentos substituídos por letras gregas em planilhas salvas em sistema configurado em grego.
 
 ## Pendências
+- Transferência entre postos em duas etapas: envio pela origem (bem ativo, "em trânsito") e confirmação de chegada pelo destino (manual, 10.7).
+- Revisão do tratamento dos bens de terceiros, dispensadas as restrições da planilha.
 
 - Coleta sem conexão.
 - Resultado "encontrado incompleto" para conjuntos com peças faltantes.

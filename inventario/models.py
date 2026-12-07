@@ -138,13 +138,16 @@ class Inventario(models.Model):
             if len(self.moeda) != 3 or not self.moeda.isalpha():
                 raise ValidationError({"moeda": "Use o código ISO de 3 letras (ex.: GBP)."})
 
-    def save(self, *args, **kwargs):
-        # nome padronizado: qualquer grafia de "bens de terceiros" vira "Bens de terceiros" e marca o inventário
+    @staticmethod
+    def nome_padrao(nome):
+        """Qualquer grafia de "bens de terceiros" vira "Bens de terceiros"."""
         from .busca import sem_acento
-        chave = " ".join(sem_acento(self.nome or "").replace("/", " ").split())
-        self.terceiros = chave in ("bens de terceiros", "terceiros", "bens terceiros")
-        if self.terceiros:
-            self.nome = TERCEIROS
+        chave = " ".join(sem_acento(nome or "").replace("/", " ").split())
+        return TERCEIROS if chave in ("bens de terceiros", "terceiros", "bens terceiros") else nome
+
+    def save(self, *args, **kwargs):
+        self.nome = self.nome_padrao(self.nome)
+        self.terceiros = self.nome == TERCEIROS
         super().save(*args, **kwargs)
 
     def proximo_numero(self):
@@ -195,7 +198,8 @@ class Conta(models.Model):
 class Bem(models.Model):
     """O objeto físico. Quase tudo que se descreve sobre ele fica no vínculo."""
 
-    conta = models.ForeignKey(Conta, on_delete=models.PROTECT, related_name="bens")
+    conta = models.ForeignKey(Conta, on_delete=models.PROTECT, related_name="bens", null=True, blank=True,
+                              help_text="Obrigatória, exceto para bens de terceiros (manual, 6.2.2).")
     data_incorporacao_original = models.DateField(
         "primeira incorporação (anterior ao sistema)",
         null=True,
@@ -279,7 +283,6 @@ class Vinculo(models.Model):
     class Estado(models.TextChoices):
         BOM = "bom", "Bom"
         REGULAR = "regular", "Regular"
-        RUIM = "ruim", "Ruim"
         PESSIMO = "pessimo", "Péssimo"
         INSERVIVEL = "inservivel", "Inservível"
 
