@@ -1158,10 +1158,18 @@ class ContabilidadeTests(Base):
         self.assertEqual((seul["ultima"]["data"], seul["ultima"]["tipo"], seul["ultima"]["meses"]),
                          (date(2024, 1, 10), "incorporação", 1))
         self.assertEqual(seul["linhas"][0].pct, 100)
-        self.assertContains(r, "Contribuição de cada posto")
+        x = self.client.get(reverse("contabilidade_efny"), {"mes": "2024-02", "formato": "xlsx"})
+        self.assertEqual(x["Content-Type"].split(";")[0], "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+        import io, openpyxl
+        wb = openpyxl.load_workbook(io.BytesIO(x.content))
+        self.assertEqual(wb.sheetnames, ["Conta x Depreciação", "Bens", "Movimentações", "Postos"])
+        self.assertEqual(wb["Conta x Depreciação"]["A6"].value, "123110303")
+        self.assertEqual(wb["Conta x Depreciação"]["I7"].value, -0.75)
+        self.assertEqual(wb["Bens"]["D2"].value, "Laminadora")
         self.assertContains(r, f'data-id="c{self.conta.pk}-p{self.seul.posto_id}"')
         self.assertContains(r, f'data-id="c{self.conta.pk}-i{self.seul.pk}"')
         r = self.client.get(reverse("contabilidade_itens"), {"inventario": self.seul.pk, "conta": self.conta.pk,
                                                               "inicio": "2024-01-01", "fim": "2024-01-31", "pai": "x"})
         self.assertContains(r, "Laminadora")
+        self.assertContains(r, "incorporado em 10/01/2024")
         self.assertContains(r, "incorporação")

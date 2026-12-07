@@ -42,6 +42,7 @@
     <label>até <input type="date" name="fim" value="{{ fim|date:'Y-m-d' }}"></label>
     <button class="btn sec peq" formaction="" onclick="this.form.mes.disabled=true">Ver</button></details>
   <span class="mudo">Saldo inicial em {{ ini|date:"d/m/Y" }} (início do dia) · saldo final em {{ fim|date:"d/m/Y" }}</span>
+  <a class="btn sec peq" style="margin-left:auto" href="{{ url_planilha }}">Baixar planilha</a>
 </form>
 
 {% if efny %}
@@ -91,18 +92,6 @@
 </table></div>
 <p class="mudo" style="font-size:.85rem">Última movimentação: data lançada da incorporação, baixa ou baixa parcial mais recente até {{ fim|date:"d/m/Y" }}. Em vermelho, postos sem movimentação há 12 meses ou mais.</p>
 </details>
-
-<h2>Contribuição de cada posto por conta</h2>
-{% for r in resumo_postos %}{% if r.linhas %}
-<details class="cartao posto-contrib"><summary><b>{{ r.posto }}</b> <span class="mudo">· {{ r.ativos }} bens ativos · {{ r.saldo|contabil }} · depreciação {{ r.depr|contabil:True }}</span></summary>
-<div class="tabela"><table class="contabil">
-<tr><th>Conta</th><th>Descrição</th><th class="num">Saldo inicial</th><th class="num">Movimentações</th><th class="num">Saldo final</th><th class="num">% da conta</th><th class="num">Depreciação acumulada</th><th class="num">% da depreciação</th></tr>
-{% for l in r.linhas %}<tr><td>{{ l.conta.codigo }}</td><td>{{ l.conta.descricao }} <span class="mudo">({{ l.bens_ativos }})</span></td>
-<td class="num">{{ l.saldo_inicial|contabil }}</td><td class="num">{{ l.movimentacao|contabil }}</td><td class="num"><b>{{ l.saldo_final|contabil }}</b></td>
-<td class="num">{% if l.pct is not None %}{{ l.pct|floatformat:1 }}%{% else %}–{% endif %}</td>
-<td class="num" style="color:var(--vermelho)">{{ l.depr_final|contabil:True }}</td><td class="num">{% if l.pct_depr is not None %}{{ l.pct_depr|floatformat:1 }}%{% else %}–{% endif %}</td></tr>{% endfor %}
-</table></div></details>
-{% endif %}{% endfor %}
 {% endif %}
 
 <h2>Movimentações no período <small class="mudo">{{ rel.movimentos|length }}</small></h2>

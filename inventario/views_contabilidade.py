@@ -34,7 +34,19 @@ CAMPOS_TOTAIS = ("saldo_inicial", "incorporacoes", "transferencias", "baixas", "
 
 def _render(request, rel, contexto):
     contexto["totais"] = {c: rel.total(c) for c in CAMPOS_TOTAIS}
+    q = request.GET.copy()
+    q["formato"] = "xlsx"
+    contexto["url_planilha"] = "?" + q.urlencode()
     return render(request, "inventario/contabilidade.html", contexto)
+
+
+def _planilha(rel, titulo, subtitulo, vinculos_qs, por_posto, nome, postos=None):
+    from django.http import HttpResponse
+    from .contabilidade_xlsx import gerar
+    r = HttpResponse(gerar(rel, titulo, subtitulo, vinculos_qs, por_posto, postos),
+                     content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+    r["Content-Disposition"] = f'attachment; filename="{nome} {rel.inicio:%Y-%m-%d} a {rel.fim:%Y-%m-%d}.xlsx"'
+    return r
 
 
 def _arvore(rel, invs, por_posto):
@@ -144,8 +156,11 @@ def contabilidade_posto(request, pk):
     posto = get_object_or_404(Posto, pk=pk)
     ini, fim, mes = _periodo(request)
     invs = posto.inventarios.filter(terceiros=False)
-    rel = ct.relatorio(Vinculo.objects.filter(numero__inventario__in=invs), ini, fim,
-                       agrupar=lambda v: v.numero.inventario_id)
+    qs = Vinculo.objects.filter(numero__inventario__in=invs)
+    rel = ct.relatorio(qs, ini, fim, agrupar=lambda v: v.numero.inventario_id)
+    if request.GET.get("formato") == "xlsx":
+        return _planilha(rel, f"Contabilidade – {posto}", ", ".join(i.nome for i in invs) + " · " +
+                         ", ".join(sorted(rel.moedas)), qs, False, f"Contabilidade {posto}")
     ant, prox = _navegacao(ini, mes)
     _arvore(rel, list(invs), por_posto=False)
     return _render(request, rel, {
@@ -164,8 +179,13 @@ def contabilidade_efny(request):
     invs = Inventario.objects.filter(posto__siafizado=False, terceiros=False).select_related("posto")
     fora_moeda = [i for i in invs if i.moeda != "USD"]
     invs_ok = invs.filter(moeda="USD")
-    rel = ct.relatorio(Vinculo.objects.filter(numero__inventario__in=invs_ok), ini, fim,
-                       agrupar=lambda v: v.numero.inventario_id)
+    qs = Vinculo.objects.filter(numero__inventario__in=invs_ok)
+    rel = ct.relatorio(qs, ini, fim, agrupar=lambda v: v.numero.inventario_id)
+    if request.GET.get("formato") == "xlsx":
+        _arvore(rel, list(invs_ok), por_posto=True)
+        resumo = _resumo_postos(rel, Posto.objects.filter(siafizado=False).order_by("nome"), invs, fim)
+        return _planilha(rel, "Contabilidade – EFNY (postos não siafizados)", "USD", qs, True,
+                         "Contabilidade EFNY", postos=resumo)
     ant, prox = _navegacao(ini, mes)
     _arvore(rel, list(invs_ok), por_posto=True)
     return _render(request, rel, {
