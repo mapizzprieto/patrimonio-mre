@@ -37,30 +37,35 @@ def _render(request, rel, contexto):
     return render(request, "inventario/contabilidade.html", contexto)
 
 
-def _resumo_postos(rel, postos, invs, fim):
-    """Para cada posto do consolidado: inventários, contribuição por conta e datas de atualização."""
-    from django.db.models import Max, Min
+def _ultimas_movimentacoes(inv_ids, fim):
+    """Última movimentação lançada (incorporação, baixa ou baixa parcial) até `fim`, por inventário:
+    {inventario_id: (data, tipo)}. É a data registrada no lançamento, como na planilha."""
+    from django.db.models import Max
     from .models import BaixaParcial
-    ids = [p.pk for p in postos]
-    mov = {}
-    for campo in ("data_incorporacao", "data_baixa"):
-        for r in (Vinculo.objects.filter(numero__inventario__posto__in=ids, numero__inventario__terceiros=False,
-                                         **{f"{campo}__lte": fim}).values("numero__inventario__posto")
-                  .annotate(m=Max(campo))):
-            k = r["numero__inventario__posto"]
-            mov[k] = max(filter(None, (mov.get(k), r["m"])))
-    for r in (BaixaParcial.objects.filter(vinculo__numero__inventario__posto__in=ids, data__lte=fim)
-              .values("vinculo__numero__inventario__posto").annotate(m=Max("data"))):
-        k = r["vinculo__numero__inventario__posto"]
-        mov[k] = max(filter(None, (mov.get(k), r["m"])))
-    # carga = registros criados pela importação (inclusão sem usuário); alteração = qualquer outro registro
-    from django.db.models import Q
-    h = Vinculo.history.filter(numero__inventario__posto__in=ids, numero__inventario__terceiros=False)
-    carga = Q(history_type="+", history_user__isnull=True, history_change_reason__isnull=True)
-    hist = {r["numero__inventario__posto"]: r for r in
-            h.filter(carga).values("numero__inventario__posto").annotate(primeira=Min("history_date"))}
-    for r in h.exclude(carga).values("numero__inventario__posto").annotate(ultima=Max("history_date")):
-        hist.setdefault(r["numero__inventario__posto"], {})["ultima"] = r["ultima"]
+    ult = {}
+
+    def considera(inv, d, tipo):
+        if d and (inv not in ult or d > ult[inv][0]):
+            ult[inv] = (d, tipo)
+
+    for campo, tipo in (("data_incorporacao", "incorporação"), ("data_baixa", "baixa")):
+        for r in (Vinculo.objects.filter(numero__inventario__in=inv_ids, **{f"{campo}__lte": fim})
+                  .values("numero__inventario").annotate(m=Max(campo))):
+            considera(r["numero__inventario"], r["m"], tipo)
+    for r in (BaixaParcial.objects.filter(vinculo__numero__inventario__in=inv_ids, data__lte=fim)
+              .values("vinculo__numero__inventario").annotate(m=Max("data"))):
+        considera(r["vinculo__numero__inventario"], r["m"], "baixa parcial")
+    return ult
+
+
+def _meses_entre(a, b):
+    return (b.year - a.year) * 12 + b.month - a.month - (1 if b.day < a.day else 0)
+
+
+def _resumo_postos(rel, postos, invs, fim):
+    """Para cada posto do consolidado: inventários, contribuição por conta e última movimentação."""
+    invs = list(invs)
+    ult = _ultimas_movimentacoes([i.pk for i in invs], fim)
     totais = {l.conta.pk: l for l in rel.linhas}
     resumo = []
     for p in postos:
@@ -70,14 +75,17 @@ def _resumo_postos(rel, postos, invs, fim):
             l.pct = (l.saldo_final / t.saldo_final * 100) if t and t.saldo_final else None
             l.pct_depr = (l.depr_final / t.depr_final * 100) if t and t.depr_final else None
             l.movimentacao = l.incorporacoes + l.transferencias - l.baixas - l.reavaliacoes
-        hp = hist.get(p.pk, {})
-        primeira, ultima = hp.get("primeira"), hp.get("ultima")
+        meus = [i for i in invs if i.posto_id == p.pk]
+        for i in meus:
+            i.ultima = ult.get(i.pk)
+        datas = [(i.ultima, i) for i in meus if i.ultima]
+        ultima = max(datas, key=lambda x: x[0][0]) if datas else None
         resumo.append({
-            "posto": p, "inventarios": [i for i in invs if i.posto_id == p.pk], "linhas": linhas,
+            "posto": p, "inventarios": meus, "linhas": linhas,
             "ativos": sum(l.bens_ativos for l in linhas), "saldo": sum((l.saldo_final for l in linhas), ct.ZERO),
             "depr": sum((l.depr_final for l in linhas), ct.ZERO),
-            "ultima_movimentacao": mov.get(p.pk), "importado": primeira,
-            "ultima_alteracao": ultima,
+            "ultima": ultima and {"data": ultima[0][0], "tipo": ultima[0][1], "inventario": ultima[1],
+                                  "meses": _meses_entre(ultima[0][0], fim)},
         })
     return resumo
 

@@ -49,16 +49,16 @@
 {% if efny %}
 <h2>Postos não siafizados</h2>
 <div class="tabela"><table>
-<tr><th>Posto</th><th>Inventários</th><th class="num">Bens ativos</th><th class="num">Valor em {{ fim|date:"d/m/Y" }}</th><th class="num">Depreciação acumulada</th><th>Última movimentação</th><th>Carregado no sistema</th><th>Última alteração no sistema</th></tr>
+<tr><th>Posto</th><th>Inventários <span class="mudo">(última movimentação)</span></th><th class="num">Bens ativos</th><th class="num">Valor em {{ fim|date:"d/m/Y" }}</th><th class="num">Depreciação acumulada</th><th>Última movimentação do posto</th></tr>
 {% for r in resumo_postos %}<tr>
 <td><a href="{% url 'posto' r.posto.pk %}">{{ r.posto }}</a></td>
-<td>{% for i in r.inventarios %}<a href="{% url 'inventario' i.pk %}">{{ i.nome }}</a>{% if i.moeda != "USD" %} <span class="erro">({{ i.moeda }} – fora)</span>{% endif %}{% if not forloop.last %}, {% endif %}{% empty %}<span class="mudo">nenhum</span>{% endfor %}</td>
+<td>{% for i in r.inventarios %}<div><a href="{% url 'inventario' i.pk %}">{{ i.nome }}</a>{% if i.moeda != "USD" %} <span class="erro">({{ i.moeda }} – fora)</span>{% endif %} <span class="mudo">{{ i.ultima.0|date:"d/m/Y"|default:"—" }}</span></div>{% empty %}<span class="mudo">nenhum</span>{% endfor %}</td>
 <td class="num">{{ r.ativos }}</td><td class="num">{{ r.saldo|contabil }}</td><td class="num">{{ r.depr|contabil:True }}</td>
-<td>{{ r.ultima_movimentacao|date:"d/m/Y"|default:"—" }}</td><td class="mudo">{{ r.importado|date:"d/m/Y"|default:"—" }}</td>
-<td>{% if r.ultima_alteracao %}{{ r.ultima_alteracao|date:"d/m/Y H:i" }}{% else %}<span class="mudo">nenhuma desde a carga</span>{% endif %}</td></tr>
+<td>{% if r.ultima %}<b>{{ r.ultima.data|date:"d/m/Y" }}</b> <span class="mudo">· {{ r.ultima.tipo }} · {{ r.ultima.inventario.nome }}</span>
+  <div class="{% if r.ultima.meses >= 12 %}erro{% else %}mudo{% endif %}">{% if r.ultima.meses < 1 %}no último mês{% else %}há {{ r.ultima.meses }} {% if r.ultima.meses == 1 %}mês{% else %}meses{% endif %}{% endif %}</div>{% else %}<span class="mudo">nenhuma</span>{% endif %}</td></tr>
 {% endfor %}
 </table></div>
-<p class="mudo" style="font-size:.85rem">Última movimentação: data mais recente de incorporação, baixa ou baixa parcial até o fim do período (para inventários importados, é o que constava na planilha). Carregado no sistema: quando os dados entraram por importação. Última alteração: qualquer mudança feita no sistema depois disso.</p>
+<p class="mudo" style="font-size:.85rem">Última movimentação: data lançada da incorporação, baixa ou baixa parcial mais recente até {{ fim|date:"d/m/Y" }}. Em vermelho, postos sem movimentação há 12 meses ou mais.</p>
 
 <h2>Contribuição de cada posto por conta</h2>
 {% for r in resumo_postos %}{% if r.linhas %}
