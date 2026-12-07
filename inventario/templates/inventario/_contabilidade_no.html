@@ -1,0 +1,9 @@
+{% load patrimonio %}<tr class="no nivel-{{ n.nivel }}" data-id="{{ n.id }}" data-pai="{{ n.pai }}" hidden>
+<td></td><td class="nome-no">{% if n.tipo == "inventario" %}<button type="button" class="seta" data-itens="{% url 'contabilidade_itens' %}?inventario={{ n.obj.pk }}&conta={{ conta.pk }}&inicio={{ ini|date:'Y-m-d' }}&fim={{ fim|date:'Y-m-d' }}&nivel={{ n.nivel|add:1 }}&pai={{ n.id }}" aria-expanded="false">▸</button> {{ n.obj.nome }}{% else %}<button type="button" class="seta" aria-expanded="false">▸</button> <a href="{% url 'posto' n.obj.pk %}">{{ n.obj }}</a>{% endif %} <span class="mudo">({{ n.linha.bens_ativos }})</span></td>
+{% with l=n.linha %}<td class="num">{{ l.saldo_inicial|contabil }}<small>{{ l.depr_inicial|contabil:True }}</small></td>
+<td class="num">{{ l.incorporacoes|contabil }}<small>{{ l.depr_incorporada|contabil:True }}</small></td>
+<td class="num">{{ l.transferencias|contabil }}<small>{{ l.depr_transferencias|contabil:True }}</small></td>
+<td class="num">{{ l.baixas|contabil:True }}<small>{{ l.depr_baixada|contabil }}</small></td>
+<td class="num">{{ l.reavaliacoes|contabil:True }}<small>{{ l.depr_reavaliacoes|contabil }}</small></td>
+<td class="num"><small>{{ l.depr_periodo|contabil:True }}</small></td>
+<td class="num"><b>{{ l.saldo_final|contabil }}</b><small>{{ l.depr_final|contabil:True }}</small></td>{% endwith %}</tr>

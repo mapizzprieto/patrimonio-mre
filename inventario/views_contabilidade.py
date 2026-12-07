@@ -37,6 +37,35 @@ def _render(request, rel, contexto):
     return render(request, "inventario/contabilidade.html", contexto)
 
 
+def _arvore(rel, invs, por_posto):
+    """Detalhamento de cada conta: postos (só no EFNY) → inventários. Os bens são carregados sob demanda.
+    Preenche l.filhos em cada linha de rel.linhas e rel.por_posto {posto: [linhas por conta]}."""
+    inv_por_id = {i.pk: i for i in invs}
+    por_conta = {}  # conta → posto → [(inv, linha)]
+    for inv_id, linhas in rel.grupos.items():
+        inv = inv_por_id[inv_id]
+        for l in linhas:
+            por_conta.setdefault(l.conta.pk, {}).setdefault(inv.posto, []).append((inv, l))
+    rel.por_posto = {}
+    for L in rel.linhas:
+        postos = por_conta.get(L.conta.pk, {})
+        filhos = []
+        for posto in sorted(postos, key=lambda p: p.nome):
+            invs_l = sorted(postos[posto], key=lambda x: x[0].nome)
+            soma = ct.somar([l for _, l in invs_l], conta=L.conta)
+            rel.por_posto.setdefault(posto.pk, []).append(soma)
+            c = f"c{L.conta.pk}"
+            pai_inv = f"{c}-p{posto.pk}" if por_posto else c
+            netos = [{"tipo": "inventario", "obj": i, "linha": l, "id": f"{c}-i{i.pk}", "pai": pai_inv,
+                      "nivel": 2 if por_posto else 1} for i, l in invs_l]
+            if por_posto:
+                filhos.append({"tipo": "posto", "obj": posto, "linha": soma, "filhos": netos, "id": pai_inv,
+                               "pai": c, "nivel": 1})
+            else:
+                filhos.extend(netos)
+        L.filhos = filhos
+
+
 def _ultimas_movimentacoes(inv_ids, fim):
     """Última movimentação lançada (incorporação, baixa ou baixa parcial) até `fim`, por inventário:
     {inventario_id: (data, tipo)}. É a data registrada no lançamento, como na planilha."""
@@ -69,7 +98,7 @@ def _resumo_postos(rel, postos, invs, fim):
     totais = {l.conta.pk: l for l in rel.linhas}
     resumo = []
     for p in postos:
-        linhas = rel.grupos.get(p.pk, [])
+        linhas = rel.por_posto.get(p.pk, [])
         for l in linhas:
             t = totais.get(l.conta.pk)
             l.pct = (l.saldo_final / t.saldo_final * 100) if t and t.saldo_final else None
@@ -90,6 +119,18 @@ def _resumo_postos(rel, postos, invs, fim):
     return resumo
 
 
+def _por_continente(resumo):
+    ordem = [c for c, _ in Posto.Continente.choices]
+    grupos = {}
+    for r in resumo:
+        grupos.setdefault(r["posto"].continente or "", []).append(r)
+    chaves = sorted(grupos, key=lambda c: ordem.index(c) if c in ordem else len(ordem))
+    return [{"nome": c or "Sem continente informado", "postos": grupos[c],
+             "saldo": sum((r["saldo"] for r in grupos[c]), ct.ZERO),
+             "depr": sum((r["depr"] for r in grupos[c]), ct.ZERO),
+             "ativos": sum(r["ativos"] for r in grupos[c])} for c in chaves]
+
+
 def _navegacao(ini, mes):
     if not mes:
         return None, None
@@ -103,8 +144,10 @@ def contabilidade_posto(request, pk):
     posto = get_object_or_404(Posto, pk=pk)
     ini, fim, mes = _periodo(request)
     invs = posto.inventarios.filter(terceiros=False)
-    rel = ct.relatorio(Vinculo.objects.filter(numero__inventario__in=invs), ini, fim)
+    rel = ct.relatorio(Vinculo.objects.filter(numero__inventario__in=invs), ini, fim,
+                       agrupar=lambda v: v.numero.inventario_id)
     ant, prox = _navegacao(ini, mes)
+    _arvore(rel, list(invs), por_posto=False)
     return _render(request, rel, {
         "titulo": f"Contabilidade – {posto}", "posto": posto, "rel": rel, "ini": ini, "fim": fim, "mes": mes,
         "anterior": ant, "proximo": prox, "inventarios": invs,
@@ -122,13 +165,37 @@ def contabilidade_efny(request):
     fora_moeda = [i for i in invs if i.moeda != "USD"]
     invs_ok = invs.filter(moeda="USD")
     rel = ct.relatorio(Vinculo.objects.filter(numero__inventario__in=invs_ok), ini, fim,
-                       agrupar=lambda v: v.numero.inventario.posto_id)
+                       agrupar=lambda v: v.numero.inventario_id)
     ant, prox = _navegacao(ini, mes)
+    _arvore(rel, list(invs_ok), por_posto=True)
     return _render(request, rel, {
-        "resumo_postos": _resumo_postos(rel, Posto.objects.filter(siafizado=False).order_by("nome"), invs, fim),
+        "resumo_postos": (resumo := _resumo_postos(rel, Posto.objects.filter(siafizado=False).order_by("nome"), invs, fim)),
+        "resumo_continentes": _por_continente(resumo),
         "titulo": "Contabilidade – EFNY (postos não siafizados)", "efny": True, "rel": rel, "ini": ini, "fim": fim,
         "mes": mes, "anterior": ant, "proximo": prox, "inventarios": invs_ok,
         "postos": Posto.objects.filter(siafizado=False).order_by("nome"),
         "nao_informados": Posto.objects.filter(siafizado__isnull=True).order_by("nome"),
         "fora_moeda": fora_moeda,
     })
+
+
+@login_required
+def contabilidade_itens(request):
+    """Bens de um inventário numa conta, no período (fragmento carregado ao abrir o inventário)."""
+    from .models import Conta
+    ini, fim, _ = _periodo(request)
+    inv = get_object_or_404(Inventario, pk=request.GET.get("inventario"))
+    conta = get_object_or_404(Conta, pk=request.GET.get("conta"))
+    qs = Vinculo.objects.filter(numero__inventario=inv, bem__conta=conta)
+    rel = ct.relatorio(qs, ini, fim, agrupar=lambda v: v.pk)
+    vinc = {v.pk: v for v in qs.filter(pk__in=rel.grupos.keys()).select_related("numero")}
+    itens = []
+    for pk, linhas in rel.grupos.items():
+        if linhas:
+            l = linhas[0]
+            v = vinc[pk]
+            eventos = [m.tipo for m in rel.movimentos if m.vinculo.pk == pk]
+            itens.append({"v": v, "linha": l, "eventos": eventos})
+    itens.sort(key=lambda x: x["v"].numero.numero)
+    return render(request, "inventario/_contabilidade_itens.html", {
+        "itens": itens, "nivel": int(request.GET.get("nivel", 3)), "pai": request.GET.get("pai", "")})

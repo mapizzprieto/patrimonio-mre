@@ -1159,3 +1159,9 @@ class ContabilidadeTests(Base):
                          (date(2024, 1, 10), "incorporação", 1))
         self.assertEqual(seul["linhas"][0].pct, 100)
         self.assertContains(r, "Contribuição de cada posto")
+        self.assertContains(r, f'data-id="c{self.conta.pk}-p{self.seul.posto_id}"')
+        self.assertContains(r, f'data-id="c{self.conta.pk}-i{self.seul.pk}"')
+        r = self.client.get(reverse("contabilidade_itens"), {"inventario": self.seul.pk, "conta": self.conta.pk,
+                                                              "inicio": "2024-01-01", "fim": "2024-01-31", "pai": "x"})
+        self.assertContains(r, "Laminadora")
+        self.assertContains(r, "incorporação")

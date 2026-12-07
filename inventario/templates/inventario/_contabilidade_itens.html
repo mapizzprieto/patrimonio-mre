@@ -1,0 +1,10 @@
+{% load patrimonio %}{% for i in itens %}{% with l=i.linha %}<tr class="no item nivel-{{ nivel }}" data-pai="{{ pai }}">
+<td></td><td class="nome-no"><a href="{% url 'ficha' i.v.pk %}">nº {{ i.v.numero.numero }}</a> {{ i.v.descricao|truncatechars:70 }}{% for e in i.eventos %} <span class="etiqueta">{{ e }}</span>{% endfor %}</td>
+<td class="num">{{ l.saldo_inicial|contabil }}<small>{{ l.depr_inicial|contabil:True }}</small></td>
+<td class="num">{{ l.incorporacoes|contabil }}<small>{{ l.depr_incorporada|contabil:True }}</small></td>
+<td class="num">{{ l.transferencias|contabil }}<small>{{ l.depr_transferencias|contabil:True }}</small></td>
+<td class="num">{{ l.baixas|contabil:True }}<small>{{ l.depr_baixada|contabil }}</small></td>
+<td class="num">{{ l.reavaliacoes|contabil:True }}<small>{{ l.depr_reavaliacoes|contabil }}</small></td>
+<td class="num"><small>{{ l.depr_periodo|contabil:True }}</small></td>
+<td class="num"><b>{{ l.saldo_final|contabil }}</b><small>{{ l.depr_final|contabil:True }}</small></td></tr>{% endwith %}
+{% empty %}<tr class="no item nivel-{{ nivel }}" data-pai="{{ pai }}"><td></td><td colspan="8" class="mudo">Nenhum bem.</td></tr>{% endfor %}

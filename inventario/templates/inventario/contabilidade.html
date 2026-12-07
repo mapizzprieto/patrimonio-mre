@@ -1,4 +1,31 @@
-{% extends "inventario/base.html" %}{% load patrimonio %}{% block titulo %}{{ titulo }}{% endblock %}
+{% extends "inventario/base.html" %}{% load patrimonio %}{% block titulo %}{{ titulo }}<script>
+(function(){
+  const tab = document.querySelector("table.contabil");
+  if (!tab) return;
+  const filhos = id => tab.querySelectorAll(`tr[data-pai="${id}"]`);
+  function fechar(id){
+    filhos(id).forEach(tr => {
+      tr.hidden = true;
+      const b = tr.querySelector(".seta"); if (b){ b.setAttribute("aria-expanded","false"); b.textContent = "▸"; }
+      if (tr.dataset.id) fechar(tr.dataset.id);
+    });
+  }
+  tab.addEventListener("click", async e => {
+    const b = e.target.closest(".seta"); if (!b) return;
+    const tr = b.closest("tr"), id = tr.dataset.id, aberto = b.getAttribute("aria-expanded") === "true";
+    if (aberto){ fechar(id); b.setAttribute("aria-expanded","false"); b.textContent = "▸"; return; }
+    b.setAttribute("aria-expanded","true"); b.textContent = "▾";
+    if (b.dataset.itens && !b.dataset.carregado){
+      b.disabled = true;
+      const r = await fetch(b.dataset.itens, {credentials:"same-origin"});
+      tr.insertAdjacentHTML("afterend", await r.text());
+      b.dataset.carregado = "1"; b.disabled = false;
+    }
+    filhos(id).forEach(f => f.hidden = false);
+  });
+})();
+</script>
+{% endblock %}
 {% block conteudo %}
 <nav class="trilha"><a href="{% url 'inicio' %}">Início</a>{% if posto %} › <a href="{% url 'posto' posto.pk %}">{{ posto }}</a>{% endif %} › Contabilidade</nav>
 <div class="cabecalho-pag">
@@ -31,12 +58,14 @@
 <div class="tabela"><table class="contabil">
 <tr><th>Conta</th><th>Descrição</th><th class="num">Saldo inicial</th><th class="num">Incorporações</th><th class="num">Transferências</th><th class="num">Baixas</th><th class="num">Baixas parciais</th><th class="num">Depreciação do período</th><th class="num">Saldo final</th></tr>
 {% for l in rel.linhas %}
-<tr class="conta"><td>{{ l.conta.codigo }}</td><td>{{ l.conta.descricao }} <span class="mudo">({{ l.bens_ativos }} ativo{{ l.bens_ativos|pluralize }})</span></td>
+<tr class="conta" data-id="c{{ l.conta.pk }}"><td>{% if l.filhos %}<button type="button" class="seta" aria-expanded="false" title="Detalhar">▸</button> {% endif %}{{ l.conta.codigo }}</td><td>{{ l.conta.descricao }} <span class="mudo">({{ l.bens_ativos }} ativo{{ l.bens_ativos|pluralize }})</span></td>
   <td class="num">{{ l.saldo_inicial|contabil }}</td><td class="num">{{ l.incorporacoes|contabil }}</td><td class="num">{{ l.transferencias|contabil }}</td>
   <td class="num">{{ l.baixas|contabil:True }}</td><td class="num">{{ l.reavaliacoes|contabil:True }}</td><td class="num"></td><td class="num"><b>{{ l.saldo_final|contabil }}</b></td></tr>
 <tr class="depr"><td></td><td>Depreciação</td>
   <td class="num">{{ l.depr_inicial|contabil:True }}</td><td class="num">{{ l.depr_incorporada|contabil:True }}</td><td class="num">{{ l.depr_transferencias|contabil:True }}</td>
   <td class="num">{{ l.depr_baixada|contabil }}</td><td class="num">{{ l.depr_reavaliacoes|contabil }}</td><td class="num">{{ l.depr_periodo|contabil:True }}</td><td class="num"><b>{{ l.depr_final|contabil:True }}</b></td></tr>
+{% for n in l.filhos %}{% include "inventario/_contabilidade_no.html" with n=n conta=l.conta %}
+{% for f in n.filhos %}{% include "inventario/_contabilidade_no.html" with n=f conta=l.conta %}{% endfor %}{% endfor %}
 {% empty %}<tr><td colspan="9" class="mudo">Nenhum bem ativo no período.</td></tr>
 {% endfor %}
 {% if rel.linhas %}
@@ -44,21 +73,24 @@
 <tr class="total depr"><td></td><td>Total da depreciação</td><td class="num">{{ totais.depr_inicial|contabil:True }}</td><td class="num">{{ totais.depr_incorporada|contabil:True }}</td><td class="num">{{ totais.depr_transferencias|contabil:True }}</td><td class="num">{{ totais.depr_baixada|contabil }}</td><td class="num">{{ totais.depr_reavaliacoes|contabil }}</td><td class="num">{{ totais.depr_periodo|contabil:True }}</td><td class="num">{{ totais.depr_final|contabil:True }}</td></tr>
 {% endif %}
 </table></div>
-<p class="mudo" style="font-size:.85rem">Depreciação em negativo, como na planilha. Na linha da depreciação, as colunas de incorporações e transferências mostram a depreciação que o bem já trazia; baixas e baixas parciais, a depreciação que sai com o bem ou com as peças. Transferências entre inventários {% if efny %}dos postos do consolidado{% else %}do posto{% endif %} somam zero.</p>
+<p class="mudo" style="font-size:.85rem">Clique no ▸ de uma conta para ver {% if efny %}os postos, depois os inventários e os bens{% else %}os inventários e depois os bens{% endif %} (valor da conta em cima, depreciação embaixo). Depreciação em negativo, como na planilha. Na linha da depreciação, as colunas de incorporações e transferências mostram a depreciação que o bem já trazia; baixas e baixas parciais, a depreciação que sai com o bem ou com as peças. Transferências entre inventários {% if efny %}dos postos do consolidado{% else %}do posto{% endif %} somam zero.</p>
 
 {% if efny %}
-<h2>Postos não siafizados</h2>
+<details class="cartao secao-postos"><summary><h2>Postos não siafizados <small class="mudo">{{ resumo_postos|length }}</small></h2></summary>
 <div class="tabela"><table>
 <tr><th>Posto</th><th>Inventários <span class="mudo">(última movimentação)</span></th><th class="num">Bens ativos</th><th class="num">Valor em {{ fim|date:"d/m/Y" }}</th><th class="num">Depreciação acumulada</th><th>Última movimentação do posto</th></tr>
-{% for r in resumo_postos %}<tr>
-<td><a href="{% url 'posto' r.posto.pk %}">{{ r.posto }}</a></td>
+{% for c in resumo_continentes %}
+<tr class="grupo-pais"><td colspan="2"><b>{{ c.nome }}</b> <span class="mudo">· {{ c.postos|length }} posto{{ c.postos|length|pluralize }}</span></td><td class="num">{{ c.ativos }}</td><td class="num">{{ c.saldo|contabil }}</td><td class="num">{{ c.depr|contabil:True }}</td><td></td></tr>
+{% for r in c.postos %}<tr>
+<td><a href="{% url 'posto' r.posto.pk %}">{{ r.posto }}</a>{% if r.posto.pais %} <span class="mudo">· {{ r.posto.pais }}</span>{% endif %}</td>
 <td>{% for i in r.inventarios %}<div><a href="{% url 'inventario' i.pk %}">{{ i.nome }}</a>{% if i.moeda != "USD" %} <span class="erro">({{ i.moeda }} – fora)</span>{% endif %} <span class="mudo">{{ i.ultima.0|date:"d/m/Y"|default:"—" }}</span></div>{% empty %}<span class="mudo">nenhum</span>{% endfor %}</td>
 <td class="num">{{ r.ativos }}</td><td class="num">{{ r.saldo|contabil }}</td><td class="num">{{ r.depr|contabil:True }}</td>
 <td>{% if r.ultima %}<b>{{ r.ultima.data|date:"d/m/Y" }}</b> <span class="mudo">· {{ r.ultima.tipo }} · {{ r.ultima.inventario.nome }}</span>
   <div class="{% if r.ultima.meses >= 12 %}erro{% else %}mudo{% endif %}">{% if r.ultima.meses < 1 %}no último mês{% else %}há {{ r.ultima.meses }} {% if r.ultima.meses == 1 %}mês{% else %}meses{% endif %}{% endif %}</div>{% else %}<span class="mudo">nenhuma</span>{% endif %}</td></tr>
-{% endfor %}
+{% endfor %}{% endfor %}
 </table></div>
 <p class="mudo" style="font-size:.85rem">Última movimentação: data lançada da incorporação, baixa ou baixa parcial mais recente até {{ fim|date:"d/m/Y" }}. Em vermelho, postos sem movimentação há 12 meses ou mais.</p>
+</details>
 
 <h2>Contribuição de cada posto por conta</h2>
 {% for r in resumo_postos %}{% if r.linhas %}
@@ -82,4 +114,31 @@
 <td class="num">{{ m.valor|contabil }}</td><td class="num">{{ m.depreciacao|contabil }}</td></tr>{% endfor %}
 </table></div>
 {% else %}<p class="mudo">Nenhuma incorporação, baixa, transferência ou baixa parcial no período.</p>{% endif %}
+<script>
+(function(){
+  const tab = document.querySelector("table.contabil");
+  if (!tab) return;
+  const filhos = id => tab.querySelectorAll(`tr[data-pai="${id}"]`);
+  function fechar(id){
+    filhos(id).forEach(tr => {
+      tr.hidden = true;
+      const b = tr.querySelector(".seta"); if (b){ b.setAttribute("aria-expanded","false"); b.textContent = "▸"; }
+      if (tr.dataset.id) fechar(tr.dataset.id);
+    });
+  }
+  tab.addEventListener("click", async e => {
+    const b = e.target.closest(".seta"); if (!b) return;
+    const tr = b.closest("tr"), id = tr.dataset.id, aberto = b.getAttribute("aria-expanded") === "true";
+    if (aberto){ fechar(id); b.setAttribute("aria-expanded","false"); b.textContent = "▸"; return; }
+    b.setAttribute("aria-expanded","true"); b.textContent = "▾";
+    if (b.dataset.itens && !b.dataset.carregado){
+      b.disabled = true;
+      const r = await fetch(b.dataset.itens, {credentials:"same-origin"});
+      tr.insertAdjacentHTML("afterend", await r.text());
+      b.dataset.carregado = "1"; b.disabled = false;
+    }
+    filhos(id).forEach(f => f.hidden = false);
+  });
+})();
+</script>
 {% endblock %}

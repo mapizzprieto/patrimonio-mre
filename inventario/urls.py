@@ -11,6 +11,7 @@ from . import views_campanha as vc
 urlpatterns = [
     path("posto/<int:pk>/contabilidade/", vct.contabilidade_posto, name="contabilidade_posto"),
     path("contabilidade/efny/", vct.contabilidade_efny, name="contabilidade_efny"),
+    path("contabilidade/itens/", vct.contabilidade_itens, name="contabilidade_itens"),
     path("", v.inicio, name="inicio"),
     path("entrar/", auth_views.LoginView.as_view(template_name="inventario/login.html"), name="login"),
     path("sair/", auth_views.LogoutView.as_view(), name="logout"),

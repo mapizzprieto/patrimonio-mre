@@ -134,6 +134,20 @@ class LinhaConta:
                         self.transf_entrada, self.transf_saida, self.depr_inicial, self.depr_final))
 
 
+CAMPOS_LINHA = ("saldo_inicial", "incorporacoes", "baixas", "reavaliacoes", "transf_entrada", "transf_saida",
+                "saldo_final", "depr_inicial", "depr_incorporada", "depr_periodo", "depr_reavaliacoes",
+                "depr_baixada", "depr_transf_entrada", "depr_transf_saida", "depr_final", "bens_ativos")
+
+
+def somar(linhas, conta=None):
+    """Soma várias LinhaConta (ex.: inventários de um posto) numa só."""
+    total = LinhaConta(conta=conta)
+    for l in linhas:
+        for c in CAMPOS_LINHA:
+            setattr(total, c, getattr(total, c) + getattr(l, c))
+    return total
+
+
 @dataclass
 class Movimento:
     tipo: str          # incorporação, baixa, baixa parcial, transferência (entrada/saída)

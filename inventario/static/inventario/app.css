@@ -282,3 +282,16 @@ table.contabil tr.total td{font-weight:600;border-top:2px solid var(--borda)}
 details.posto-contrib{padding:.7rem 1rem}
 details.posto-contrib>summary{cursor:pointer}
 details.posto-contrib[open]>summary{margin-bottom:.7rem}
+table.contabil .seta{border:0;background:none;cursor:pointer;color:var(--azul2);font-size:.9rem;padding:0 .2rem;width:1.2rem}
+table.contabil tr.no td{font-size:.86rem;background:var(--fundo);border-top:1px dashed var(--borda)}
+table.contabil tr.no td small{display:block;color:var(--vermelho);font-size:.78rem}
+table.contabil tr.nivel-1 .nome-no{padding-left:1.6rem}
+table.contabil tr.nivel-2 .nome-no{padding-left:3rem}
+table.contabil tr.nivel-3 .nome-no{padding-left:4.4rem}
+table.contabil tr.item td{background:var(--superficie)}
+table.contabil .etiqueta{font-size:.72rem;background:var(--azul-claro);border-radius:6px;padding:0 .35rem;white-space:nowrap}
+details.secao-postos>summary{cursor:pointer;list-style:none}
+details.secao-postos>summary h2{display:inline;margin:0}
+details.secao-postos>summary::before{content:"▸ ";color:var(--azul2)}
+details.secao-postos[open]>summary::before{content:"▾ "}
+details.secao-postos[open]>summary{margin-bottom:.8rem}
