@@ -5,13 +5,13 @@
 <p class="mudo">{% if posto.siafizado is True %}Siafizado{% elif posto.siafizado is False %}Não siafizado (contabilidade pelo EFNY){% else %}Siafização não informada{% endif %}{% if posto.cidade %} · {{ posto.cidade }}{% endif %}{% if posto.pais %}, {{ posto.pais }}{% endif %}</p>
 {% if posto.siafizado is not False or user|efny %}<p><a class="btn sec" href="{% if posto.siafizado is False %}{% url 'contabilidade_efny' %}{% else %}{% url 'contabilidade_posto' posto.pk %}{% endif %}"><svg class="ic"><use href="#i-account_balance"/></svg> Contabilidade{% if posto.siafizado is False %} (EFNY - Não Siafizados){% endif %}</a></p>{% endif %}
 {% if a_receber %}<h2>Bens a receber <small class="mudo">{{ a_receber|length }}</small></h2>
-<div class="tabela"><table><tr><th>Enviado em</th><th>Origem</th><th class="num">Nº</th><th>Descrição</th><th>Minimemo</th><th></th></tr>
+<div class="tabela"><table><tr><th>Enviado em</th><th>Origem</th><th class="num">Nº</th><th>Descrição</th><th>Expediente</th><th></th></tr>
 {% for t in a_receber %}<tr><td>{{ t.data_envio|date:"d/m/Y" }}</td><td>{{ t.vinculo.numero.inventario }}</td>
 <td class="num"><a href="{% url 'ficha' t.vinculo.pk %}">{{ t.vinculo.numero.numero }}</a></td><td>{{ t.vinculo.descricao|truncatechars:70 }}</td><td>{{ t.expediente }}</td>
 <td>{% if pode_operar %}<a class="btn peq" href="{% url 'receber_transito' t.pk %}">Confirmar chegada</a> <a class="lnk" href="{% url 'cancelar_transito' t.pk %}">cancelar</a>{% endif %}</td></tr>{% endfor %}
 </table></div>{% endif %}
 {% if enviados %}<h2>Bens em trânsito para outros postos <small class="mudo">{{ enviados|length }}</small></h2>
-<div class="tabela"><table><tr><th>Enviado em</th><th>Destino</th><th>Inventário</th><th class="num">Nº</th><th>Descrição</th><th>Minimemo</th><th></th></tr>
+<div class="tabela"><table><tr><th>Enviado em</th><th>Destino</th><th>Inventário</th><th class="num">Nº</th><th>Descrição</th><th>Expediente</th><th></th></tr>
 {% for t in enviados %}<tr><td>{{ t.data_envio|date:"d/m/Y" }}</td><td><a href="{% url 'posto' t.posto_destino.pk %}">{{ t.posto_destino }}</a></td><td>{{ t.vinculo.numero.inventario.nome }}</td>
 <td class="num"><a href="{% url 'ficha' t.vinculo.pk %}">{{ t.vinculo.numero.numero }}</a></td><td>{{ t.vinculo.descricao|truncatechars:70 }}</td><td>{{ t.expediente }}</td>
 <td>{% if pode_operar %}<a class="lnk" href="{% url 'cancelar_transito' t.pk %}">cancelar</a>{% endif %}</td></tr>{% endfor %}

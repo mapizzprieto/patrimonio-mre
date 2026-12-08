@@ -29,7 +29,7 @@ def _exigir_expediente(expediente):
 
 
 def _exigir_conta(inventario, conta):
-    """Conta SIAFI é obrigatória, exceto em bens de terceiros (manual, 6.2.2)."""
+    """Conta SIAFI é obrigatória, exceto em bens de terceiros (Manual de Patrimônio e Inventário, versão 2022, item 6.2.2)."""
     if conta is None and not inventario.terceiros:
         raise ValidationError("Informe a conta SIAFI.")
 
@@ -141,7 +141,7 @@ def transferir(*, vinculo_origem, inventario_destino, data, expediente, valor_in
         raise ValidationError("Origem e destino são o mesmo inventário.")
     if origem.numero.inventario.terceiros != inventario_destino.terceiros:
         raise ValidationError("Bem de terceiros não se transfere para o patrimônio (nem o contrário): "
-                              "baixe de um lado e incorpore do outro, com o valor de mercado (manual, 6.7).")
+                              "baixe de um lado e incorpore do outro, com o valor de mercado (Manual de Patrimônio e Inventário, versão 2022, item 6.7).")
     origem.data_baixa = data
     origem.expediente_baixa = expediente
     origem.motivo_baixa = Motivo.TRANSFERENCIA
@@ -314,7 +314,7 @@ def baixa_parcial(*, vinculo, data, expediente, pecas, quantidade, total_pecas, 
 
 @transaction.atomic
 def eliminar_registro(*, vinculo, motivo, data):
-    """Registro feito por equívoco (manual, 2.9): some do inventário. Se o número não for o último do
+    """Registro feito por equívoco (Manual de Patrimônio e Inventário, versão 2022, item 2.9): some do inventário. Se o número não for o último do
     inventário, fica como número vago; se for, é liberado. Só para bens sem trajetória (um único vínculo)."""
     from .models import BaixaParcial, Leitura
     if not (motivo or "").strip():
@@ -343,7 +343,7 @@ def eliminar_registro(*, vinculo, motivo, data):
     return situacao
 
 
-# ---------------------------------------------------------------- transferência entre postos (manual, 10.7)
+# ---------------------------------------------------------------- transferência entre postos (Manual de Patrimônio e Inventário, versão 2022, item 10.7)
 
 def _sem_anotacao(texto, anotacao):
     linhas = [l for l in (texto or "").splitlines() if l.strip() != anotacao.strip()]
@@ -352,7 +352,7 @@ def _sem_anotacao(texto, anotacao):
 
 def _anotacao_transito(t):
     return (f"Item em trânsito para {t.posto_destino} desde {t.data_envio:%d/%m/%Y}, "
-            f"conforme minimemo número {t.expediente}")
+            f"conforme expediente {t.expediente}")
 
 
 @transaction.atomic
@@ -366,7 +366,7 @@ def enviar_para_posto(*, vinculo, posto_destino, data, expediente, usuario=None)
     if v.numero.inventario.terceiros:
         raise ValidationError("Bem de terceiros não é transferido entre postos.")
     if posto_destino.pk == v.numero.inventario.posto_id:
-        raise ValidationError("Para outro inventário do mesmo posto, use a transferência direta (manual, 10.8).")
+        raise ValidationError("Para outro inventário do mesmo posto, use a transferência direta (Manual de Patrimônio e Inventário, versão 2022, item 10.8).")
     if v.transitos.filter(situacao=Transito.Situacao.EM_TRANSITO).exists():
         raise ValidationError("O bem já está em trânsito.")
     t = Transito.objects.create(vinculo=v, posto_destino=posto_destino, data_envio=data, expediente=expediente,
@@ -412,7 +412,7 @@ def receber(*, vinculo_origem, inventario_destino, data, expediente, valor_inici
     de = oi.nome if mesmo_posto else str(oi.posto)
     para = inventario_destino.nome if mesmo_posto else str(inventario_destino.posto)
     obs_destino = (f"Bem transferido {'da' if mesmo_posto else 'de'} {de}, onde estava incorporado com o número de "
-                   f"patrimônio {origem.numero.numero}, conforme minimemo número {expediente}.")
+                   f"patrimônio {origem.numero.numero}, conforme expediente {expediente}.")
     campos["observacoes"] = "\n".join(filter(None, [obs_destino, (campos.get("observacoes") or "").strip()]))
     novo = transferir(vinculo_origem=origem, inventario_destino=inventario_destino, data=data,
                       expediente=expediente, valor_inicial=valor_inicial, **campos)
@@ -420,7 +420,7 @@ def receber(*, vinculo_origem, inventario_destino, data, expediente, valor_inici
     texto = origem.observacoes
     if t:
         texto = _sem_anotacao(texto, _anotacao_transito(t))
-    origem.observacoes = "\n".join(filter(None, [texto, f"Bem transferido para {para}, conforme minimemo número "
+    origem.observacoes = "\n".join(filter(None, [texto, f"Bem transferido para {para}, conforme expediente "
                                                         f"{expediente}."]))
     origem._change_reason = "Transferência concluída"
     origem.save()

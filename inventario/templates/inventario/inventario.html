@@ -34,7 +34,7 @@
   {% if pode_operar %}<button class="btn perigo" type="submit" name="acao" value="sel">Baixar marcados</button>
   {% if total %}<button class="btn sec" type="submit" name="todos_do_filtro" value="1" onclick="return confirm('Seguir para a baixa de todos os {{ total }} bens deste filtro? Você ainda vai informar data e expediente e confirmar.')">Baixar todos os {{ total }} deste filtro…</button>{% endif %}{% endif %}
 </div>
-<div class="tabela"><table>
+<div class="tabela rolagem"><table>
 <tr><th>{% if pode_operar %}<input type="checkbox" title="marcar todos desta página" onclick="document.querySelectorAll('input[name=sel]').forEach(c=>c.checked=this.checked)">{% endif %}</th>
 <th class="num"><a href="?{{ querystring_sem_ordem }}&ordem={% if params.ordem == 'crescente' %}decrescente{% else %}crescente{% endif %}" title="inverter ordem">Nº {% if params.ordem == 'crescente' %}▲{% else %}▼{% endif %}</a></th><th>Descrição</th><th class="so-largo">Conta</th><th class="so-largo">Estado</th><th class="so-largo">Localização</th>{% if inv.usa_unidades %}<th class="so-largo">Unidade</th>{% endif %}<th class="num so-largo">Valor inicial</th><th>Incorporação</th><th>Situação</th></tr>
 {% for v in pagina %}<tr>

@@ -199,7 +199,7 @@ class Bem(models.Model):
     """O objeto físico. Quase tudo que se descreve sobre ele fica no vínculo."""
 
     conta = models.ForeignKey(Conta, on_delete=models.PROTECT, related_name="bens", null=True, blank=True,
-                              help_text="Obrigatória, exceto para bens de terceiros (manual, 6.2.2).")
+                              help_text="Obrigatória, exceto para bens de terceiros (Manual de Patrimônio e Inventário, versão 2022, item 6.2.2).")
     data_incorporacao_original = models.DateField(
         "primeira incorporação (anterior ao sistema)",
         null=True,
@@ -779,7 +779,7 @@ class BaixaParcial(models.Model):
 
 
 class Transito(models.Model):
-    """Transferência entre postos em duas etapas (manual, 10.7): a origem informa o envio; o bem continua
+    """Transferência entre postos em duas etapas (Manual de Patrimônio e Inventário, versão 2022, item 10.7): a origem informa o envio; o bem continua
     ativo na origem, "em trânsito", até o posto de destino confirmar a chegada e escolher o inventário."""
 
     class Situacao(models.TextChoices):
@@ -791,7 +791,7 @@ class Transito(models.Model):
                                 verbose_name="bem na origem")
     posto_destino = models.ForeignKey(Posto, on_delete=models.PROTECT, related_name="transitos_a_receber")
     data_envio = models.DateField("data do envio")
-    expediente = models.CharField("minimemo de referência", max_length=255)
+    expediente = models.CharField("expediente de referência", max_length=255)
     situacao = models.CharField(max_length=12, choices=Situacao.choices, default=Situacao.EM_TRANSITO)
     observacoes_antes = models.TextField(blank=True, help_text="Observações do bem antes da anotação de trânsito.")
     enviado_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,

@@ -276,7 +276,7 @@ class EliminarRegistroForm(forms.Form):
 class EnviarPostoForm(forms.Form):
     posto_destino = forms.ModelChoiceField(Posto.objects.none(), label="Posto de destino")
     data = forms.DateField(label="Data do envio", widget=DATA)
-    expediente = forms.CharField(label="Minimemo de referência", max_length=255)
+    expediente = forms.CharField(label="Expediente de referência", max_length=255)
 
     def __init__(self, *args, origem, **kw):
         super().__init__(*args, **kw)
@@ -292,12 +292,12 @@ class CancelarTransitoForm(forms.Form):
 class ReceberTransitoForm(forms.Form):
     inventario = forms.ModelChoiceField(Inventario.objects.none(), label="Incorporar no inventário")
     data = forms.DateField(label="Data de chegada", widget=DATA,
-                           help_text="Data do despacho que confirma a chegada (manual, 10.7.4.2).")
-    expediente = forms.CharField(label="Minimemo de referência", max_length=255)
+                           help_text="Data do despacho que confirma a chegada (Manual de Patrimônio e Inventário, versão 2022, item 10.7.4.2).")
+    expediente = forms.CharField(label="Expediente de referência", max_length=255)
     valor_inicial = forms.DecimalField(label="Valor inicial", max_digits=18, decimal_places=4, min_value=0,
                                        help_text="Na moeda do inventário de destino. Não há conversão automática.")
     observacoes = forms.CharField(label="Observações", widget=forms.Textarea(attrs={"rows": 2}), required=False,
-                                  help_text="A anotação de origem do bem (manual, 10.7.4.4) é incluída automaticamente.")
+                                  help_text="A anotação de origem do bem (Manual de Patrimônio e Inventário, versão 2022, item 10.7.4.4) é incluída automaticamente.")
 
     def __init__(self, *args, transito, **kw):
         super().__init__(*args, **kw)

@@ -1275,7 +1275,7 @@ class TransitoTests(Base):
                                 expediente="MM 10")
         self.v.refresh_from_db()
         self.assertIsNone(self.v.data_baixa)
-        self.assertIn("Item em trânsito para CG Londres desde 01/03/2024, conforme minimemo número MM 10",
+        self.assertIn("Item em trânsito para CG Londres desde 01/03/2024, conforme expediente MM 10",
                       self.v.observacoes)
         with self.assertRaises(ValidationError):  # valor é informado por quem recebe
             s.receber(vinculo_origem=self.v, inventario_destino=self.londres, data=date(2024, 3, 20),
@@ -1287,7 +1287,7 @@ class TransitoTests(Base):
         self.assertEqual((t.situacao, t.vinculo_destino), ("recebido", novo))
         self.assertEqual(self.v.data_baixa, date(2024, 3, 20))
         self.assertNotIn("em trânsito", self.v.observacoes)
-        self.assertIn("Bem transferido para CG Londres, conforme minimemo número MM 10.", self.v.observacoes)
+        self.assertIn("Bem transferido para CG Londres, conforme expediente MM 10.", self.v.observacoes)
         self.assertIn("Bem transferido de E Seul, onde estava incorporado com o número de patrimônio 1",
                       novo.observacoes)
         self.assertEqual((novo.bem_id, novo.valor_inicial), (self.v.bem_id, Decimal("80")))

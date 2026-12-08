@@ -30,6 +30,8 @@ def q_ativo(prefixo="", hoje=None):
 def moeda(valor, cod):
     if valor is None:
         return "—"
+    if round(valor, 2) == 0:
+        valor = abs(valor)  # evita "-0,00"
     return f"{cod} " + f"{valor:,.2f}".replace(",", "#").replace(".", ",").replace("#", ".")
 
 
@@ -249,6 +251,10 @@ def ficha(request, pk):
         "situacao": v.situacao(), "valor": moeda(v.valor_inicial, v.numero.inventario.moeda),
         "pode_operar": pode_operar(request.user, v.numero.inventario.posto),
         "pode_baixar": v.data_baixa is None,
+        # provisório: conjuntos reconhecidos pela descrição ("COM N PEÇAS" ou lista de quantidades)
+        "pode_baixa_parcial": v.data_baixa is None and (s.sugestao_baixa_parcial(v.descricao)["total"] is not None
+                                                        or v.baixas_parciais.exists()),
+        "rotulo_envio": rotulo_envio(v.numero.inventario),
         "transito": v.transitos.filter(situacao=Transito.Situacao.EM_TRANSITO).select_related("posto_destino").first(),
         "baixas_parciais": v.baixas_parciais.select_related("registrado_por"),
         "pode_reincorporar": (v.data_baixa is not None and not hasattr(v, "vinculo_seguinte")
@@ -442,7 +448,7 @@ def baixar(request, pk):
 
 @login_required
 def eliminar_registro(request, pk):
-    """CPAT: elimina registro feito por equívoco (manual, 2.9)."""
+    """CPAT: elimina registro feito por equívoco (Manual de Patrimônio e Inventário, versão 2022, item 2.9)."""
     from datetime import date
     if not eh_cpat(request.user):
         raise PermissionDenied
@@ -464,7 +470,7 @@ def eliminar_registro(request, pk):
                              ("Efeito", "o número é o último do inventário e ficará livre" if ultimo else
                               "o número ficará registrado como vago"),
                              ("Atenção", "o registro some do inventário; o histórico da eliminação fica no número")],
-                     resumo_titulo="Registro feito por equívoco (manual, 2.9)")
+                     resumo_titulo="Registro feito por equívoco (Manual de Patrimônio e Inventário, versão 2022, item 2.9)")
 
 
 @login_required
@@ -703,7 +709,11 @@ def problemas(request, pk):
     return render(request, "inventario/problemas.html", {"inv": inv, "problemas": lista, "pode_operar": operar})
 
 
-# ---------------------------------------------------------------- trânsito entre postos (manual, 10.7)
+def rotulo_envio(inv):
+    return "Enviar para posto" if inv.posto.nome == "SERE" else "Enviar para outro posto"
+
+
+# ---------------------------------------------------------------- trânsito entre postos (Manual de Patrimônio e Inventário, versão 2022, item 10.7)
 
 @login_required
 def enviar_para_posto(request, pk):
@@ -720,9 +730,9 @@ def enviar_para_posto(request, pk):
             messages.success(request, f"Bem em trânsito para {c['posto_destino']}. Ele continua ativo aqui até "
                                       f"o posto de destino confirmar a chegada.")
             return redirect("ficha", v.pk)
-    return _operacao(request, titulo="Enviar para outro posto", form=form, botao="Registrar envio", voltar=v,
+    return _operacao(request, titulo=rotulo_envio(v.numero.inventario), form=form, botao="Registrar envio", voltar=v,
                      contexto=v.numero.inventario, resumo=[("Bem", f"nº {v.numero.numero} – {v.descricao}")],
-                     resumo_titulo="Transferência entre postos (manual, 10.7)")
+                     resumo_titulo="Transferência entre postos (Manual de Patrimônio e Inventário, versão 2022, item 10.7)")
 
 
 def _pode_mexer_no_transito(user, t):
@@ -748,7 +758,7 @@ def cancelar_transito(request, pk):
                      contexto=v.numero.inventario,
                      resumo=[("Bem", f"{v.numero.inventario} – nº {v.numero.numero} – {v.descricao}"),
                              ("Destino", t.posto_destino), ("Enviado em", f"{t.data_envio:%d/%m/%Y}"),
-                             ("Minimemo", t.expediente)], resumo_titulo="Bem em trânsito")
+                             ("Expediente de referência", t.expediente)], resumo_titulo="Bem em trânsito")
 
 
 @login_required
@@ -776,5 +786,5 @@ def receber_transito(request, pk):
                      resumo=[("Origem", f"{oi} – nº {o.numero.numero}"), ("Descrição", o.descricao),
                              ("Conta", o.bem.conta), ("Valor inicial na origem", moeda(o.valor_inicial, oi.moeda)),
                              ("Primeira incorporação no MRE", f"{o.bem.primeira_incorporacao:%d/%m/%Y}"),
-                             ("Enviado em", f"{t.data_envio:%d/%m/%Y}, minimemo {t.expediente}")],
+                             ("Enviado em", f"{t.data_envio:%d/%m/%Y}, expediente {t.expediente}")],
                      resumo_titulo="Bem enviado")

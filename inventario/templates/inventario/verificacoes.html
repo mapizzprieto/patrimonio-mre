@@ -13,7 +13,7 @@
 </div>
 <div class="cartao">
   <h2 style="margin-top:0">Verificação parcial</h2>
-  <p class="mudo">Conferência de um ou mais bens, em um local definido ou não. Estado, local e responsável são corrigidos a cada leitura, sem necessidade de comunicação à CPAT (manual, item 3.1.3). Não gera relatório.</p>
+  <p class="mudo">Conferência de um ou mais bens, em um local definido ou não. Estado, local e responsável são corrigidos a cada leitura, sem necessidade de comunicação à CPAT (Manual de Patrimônio e Inventário, versão 2022, item 3.1.3). Não gera relatório.</p>
   {% for p in parciais_abertas %}<p class="aviso">Em andamento: {{ p.aberta_em|date:"d/m/Y H:i" }} por {{ p.aberta_por|default:"—" }}{% if p.observacoes %} – {{ p.observacoes }}{% endif %}. <a href="{% url 'coleta' p.pk %}">Continuar</a> · <a href="{% url 'verificacao' p.pk %}">ver</a></p>{% endfor %}
   {% if pode_operar %}<form method="post">{% csrf_token %}<input type="hidden" name="tipo" value="parcial">
     <div class="campo"><label for="obs2">Motivo ou abrangência (opcional)</label><textarea id="obs2" name="observacoes" rows="2" placeholder="ex.: troca de servidor na sala 629; mudança do setor consular"></textarea></div>

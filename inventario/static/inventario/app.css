@@ -295,3 +295,7 @@ details.secao-postos>summary h2{display:inline;margin:0}
 details.secao-postos>summary::before{content:"▸ ";color:var(--azul2)}
 details.secao-postos[open]>summary::before{content:"▾ "}
 details.secao-postos[open]>summary{margin-bottom:.8rem}
+
+/* lista de bens: cabeçalho fixo durante a rolagem */
+.tabela.rolagem{max-height:calc(100vh - 9rem);overflow:auto}
+.tabela.rolagem th{position:sticky;top:0;z-index:1;box-shadow:0 1px 0 var(--borda)}
