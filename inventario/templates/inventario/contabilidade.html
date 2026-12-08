@@ -1,31 +1,4 @@
-{% extends "inventario/base.html" %}{% load patrimonio %}{% block titulo %}{{ titulo }}<script>
-(function(){
-  const tab = document.querySelector("table.contabil");
-  if (!tab) return;
-  const filhos = id => tab.querySelectorAll(`tr[data-pai="${id}"]`);
-  function fechar(id){
-    filhos(id).forEach(tr => {
-      tr.hidden = true;
-      const b = tr.querySelector(".seta"); if (b){ b.setAttribute("aria-expanded","false"); b.textContent = "▸"; }
-      if (tr.dataset.id) fechar(tr.dataset.id);
-    });
-  }
-  tab.addEventListener("click", async e => {
-    const b = e.target.closest(".seta"); if (!b) return;
-    const tr = b.closest("tr"), id = tr.dataset.id, aberto = b.getAttribute("aria-expanded") === "true";
-    if (aberto){ fechar(id); b.setAttribute("aria-expanded","false"); b.textContent = "▸"; return; }
-    b.setAttribute("aria-expanded","true"); b.textContent = "▾";
-    if (b.dataset.itens && !b.dataset.carregado){
-      b.disabled = true;
-      const r = await fetch(b.dataset.itens, {credentials:"same-origin"});
-      tr.insertAdjacentHTML("afterend", await r.text());
-      b.dataset.carregado = "1"; b.disabled = false;
-    }
-    filhos(id).forEach(f => f.hidden = false);
-  });
-})();
-</script>
-{% endblock %}
+{% extends "inventario/base.html" %}{% load patrimonio %}{% block titulo %}{{ titulo }}{% endblock %}
 {% block conteudo %}
 <nav class="trilha"><a href="{% url 'inicio' %}">Início</a>{% if posto %} › <a href="{% url 'posto' posto.pk %}">{{ posto }}</a> › Contabilidade{% else %} › EFNY - Não Siafizados{% endif %}</nav>
 <div class="cabecalho-pag">
@@ -42,7 +15,8 @@
     <label>até <input type="date" name="fim" value="{{ fim|date:'Y-m-d' }}"></label>
     <button class="btn sec peq" formaction="" onclick="this.form.mes.disabled=true">Ver</button></details>
   <span class="mudo">Saldo inicial em {{ ini|date:"d/m/Y" }} (início do dia) · saldo final em {{ fim|date:"d/m/Y" }}</span>
-  <a class="btn sec peq" style="margin-left:auto" href="{{ url_planilha }}">Baixar planilha</a>
+  <span style="margin-left:auto"><a class="btn sec peq" href="{{ url_planilha }}">Baixar planilha</a>
+  <a class="btn sec peq" href="{{ url_planilha_bens }}" title="Inclui uma aba com todos os bens; pode demorar em inventários grandes">Planilha com todos os bens</a></span>
 </form>
 
 {% if efny %}
@@ -95,14 +69,15 @@
 {% endif %}
 
 <h2>Movimentações no período <small class="mudo">{{ rel.movimentos|length }}</small></h2>
-{% if rel.movimentos %}
+{% for g in movimentos_por_tipo %}
+<details class="cartao mov-tipo"><summary><b>{{ g.tipo|capfirst }}</b> <span class="mudo">· {{ g.itens|length }} · {{ g.valor|contabil }}</span></summary>
 <div class="tabela"><table>
-<tr><th>Data</th><th>Movimentação</th>{% if efny %}<th>Posto</th>{% endif %}<th>Inventário</th><th class="num">Nº</th><th>Descrição</th><th>Conta</th><th class="num">Valor</th><th class="num">Depreciação acumulada</th></tr>
-{% for m in rel.movimentos %}<tr><td>{{ m.data|date:"d/m/Y" }}</td><td>{{ m.tipo }}</td>{% if efny %}<td>{{ m.vinculo.numero.inventario.posto }}</td>{% endif %}<td>{{ m.vinculo.numero.inventario.nome }}</td>
+<tr><th>Data</th>{% if efny %}<th>Posto</th>{% endif %}<th>Inventário</th><th class="num">Nº</th><th>Descrição</th><th>Conta</th><th class="num">Valor</th><th class="num">Depreciação acumulada</th></tr>
+{% for m in g.itens %}<tr><td>{{ m.data|date:"d/m/Y" }}</td>{% if efny %}<td>{{ m.vinculo.numero.inventario.posto }}</td>{% endif %}<td>{{ m.vinculo.numero.inventario.nome }}</td>
 <td class="num"><a href="{% url 'ficha' m.vinculo.pk %}">{{ m.vinculo.numero.numero }}</a></td><td>{{ m.vinculo.descricao|truncatechars:70 }}</td><td>{{ m.vinculo.bem.conta.codigo|slice:"5:" }}</td>
 <td class="num">{{ m.valor|contabil }}</td><td class="num">{{ m.depreciacao|contabil }}</td></tr>{% endfor %}
-</table></div>
-{% else %}<p class="mudo">Nenhuma incorporação, baixa, transferência ou baixa parcial no período.</p>{% endif %}
+</table></div></details>
+{% empty %}<p class="mudo">Nenhuma incorporação, baixa, transferência ou baixa parcial no período.</p>{% endfor %}
 <script>
 (function(){
   const tab = document.querySelector("table.contabil");

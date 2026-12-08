@@ -9,6 +9,7 @@ from . import views_unidades as vu
 from . import views_campanha as vc
 
 urlpatterns = [
+    path("manual/", v.manual, name="manual"),
     path("posto/<int:pk>/contabilidade/", vct.contabilidade_posto, name="contabilidade_posto"),
     path("contabilidade/efny/", vct.contabilidade_efny, name="contabilidade_efny"),
     path("contabilidade/itens/", vct.contabilidade_itens, name="contabilidade_itens"),

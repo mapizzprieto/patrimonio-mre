@@ -1166,7 +1166,7 @@ class ContabilidadeTests(Base):
         self.assertEqual((seul["ultima"]["data"], seul["ultima"]["tipo"], seul["ultima"]["meses"]),
                          (date(2024, 1, 10), "incorporação", 1))
         self.assertEqual(seul["linhas"][0].pct, 100)
-        x = self.client.get(reverse("contabilidade_efny"), {"mes": "2024-02", "formato": "xlsx"})
+        x = self.client.get(reverse("contabilidade_efny"), {"mes": "2024-02", "formato": "xlsx", "bens": "1"})
         self.assertEqual(x["Content-Type"].split(";")[0], "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
         import io, openpyxl
         wb = openpyxl.load_workbook(io.BytesIO(x.content))
@@ -1174,6 +1174,9 @@ class ContabilidadeTests(Base):
         self.assertEqual(wb["Conta x Depreciação"]["A6"].value, "123110303")
         self.assertEqual(wb["Conta x Depreciação"]["I7"].value, -0.75)
         self.assertEqual(wb["Bens"]["D2"].value, "Laminadora")
+        x = self.client.get(reverse("contabilidade_efny"), {"mes": "2024-02", "formato": "xlsx"})
+        self.assertEqual(openpyxl.load_workbook(io.BytesIO(x.content)).sheetnames,
+                         ["Conta x Depreciação", "Movimentações", "Postos"])
         self.assertContains(r, f'data-id="c{self.conta.pk}-p{self.seul.posto_id}"')
         self.assertContains(r, f'data-id="c{self.conta.pk}-i{self.seul.pk}"')
         r = self.client.get(reverse("contabilidade_itens"), {"inventario": self.seul.pk, "conta": self.conta.pk,
@@ -1331,3 +1334,13 @@ class TransitoTests(Base):
         t.refresh_from_db()
         self.assertEqual(t.situacao, "recebido")
         self.assertRedirects(r, reverse("ficha", args=[t.vinculo_destino_id]))
+
+
+class ManualTests(Base):
+    def test_manual_exige_login(self):
+        from django.contrib.auth.models import User
+        from django.urls import reverse
+        self.assertEqual(self.client.get(reverse("manual")).status_code, 302)
+        self.client.force_login(User.objects.create_user("u"))
+        r = self.client.get(reverse("manual"))
+        self.assertIn(r.status_code, (200, 404))  # 404 se o arquivo não estiver em documentos/

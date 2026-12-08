@@ -299,3 +299,6 @@ details.secao-postos[open]>summary{margin-bottom:.8rem}
 /* lista de bens: cabeçalho fixo durante a rolagem */
 .tabela.rolagem{max-height:calc(100vh - 9rem);overflow:auto}
 .tabela.rolagem th{position:sticky;top:0;z-index:1;box-shadow:0 1px 0 var(--borda)}
+details.mov-tipo{padding:.6rem 1rem;margin-bottom:.5rem}
+details.mov-tipo>summary{cursor:pointer}
+details.mov-tipo[open]>summary{margin-bottom:.6rem}

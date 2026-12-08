@@ -1,16 +1,21 @@
-"""Relatório de contabilidade em planilha (.xlsx): resumo por conta, bens e movimentações."""
+"""Relatório de contabilidade em planilha (.xlsx): resumo por conta, bens e movimentações.
+
+Gerado em modo de escrita contínua (write_only) do openpyxl: o inventário da SERE tem dezenas de milhares de
+bens, e o modo comum mantém todas as células em memória."""
 from io import BytesIO
 
 from openpyxl import Workbook
+from openpyxl.cell import WriteOnlyCell
+from openpyxl.cell.cell import Cell
 from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 
-from . import contabilidade as ct
-
 NUM = '#,##0.00;[Red]-#,##0.00;"–"'
+DATA = "dd/mm/yyyy"
 NEGRITO = Font(bold=True)
 CABECALHO = PatternFill("solid", fgColor="DBE4F0")
 DEPR = Font(color="B42318")
+DEPR_NEGRITO = Font(bold=True, color="B42318")
 
 COLUNAS_VALOR = [("Saldo inicial", "saldo_inicial", "depr_inicial", False),
                  ("Incorporações", "incorporacoes", "depr_incorporada", False),
@@ -23,8 +28,6 @@ COLUNAS_VALOR = [("Saldo inicial", "saldo_inicial", "depr_inicial", False),
 
 def _valor(l, campo, sai):
     """Valores da conta: saídas (baixas) com sinal negativo. Depreciação: negativa, saídas positivas."""
-    if campo is None:
-        return None
     v = getattr(l, campo)
     return float(-v if sai else v)
 
@@ -34,126 +37,141 @@ def _depr(l, campo, sai):
     return float(v if sai else -v)
 
 
-def _cabecalho(ws, titulos, linha):
-    for i, t in enumerate(titulos, 1):
-        c = ws.cell(linha, i, t)
-        c.font, c.fill = NEGRITO, CABECALHO
-        c.alignment = Alignment(wrap_text=True, vertical="top")
+class _Aba:
+    """Aba em escrita contínua, com formatação por célula apenas onde necessário."""
+
+    def __init__(self, wb, titulo, larguras):
+        self.ws = wb.create_sheet(titulo)
+        for i, w in enumerate(larguras, 1):
+            self.ws.column_dimensions[get_column_letter(i)].width = w
+        self.linhas = 0
+        self.colunas = 0
+
+    def celula(self, valor, formato=None, fonte=None, fundo=None, quebra=False):
+        c = WriteOnlyCell(self.ws, value=valor)
+        if formato:
+            c.number_format = formato
+        if fonte:
+            c.font = fonte
+        if fundo:
+            c.fill = fundo
+        if quebra:
+            c.alignment = Alignment(wrap_text=True, vertical="top")
+        return c
+
+    def linha(self, valores):
+        out = []
+        for x in valores:
+            if isinstance(x, Cell):
+                out.append(x)
+            elif isinstance(x, float):
+                out.append(self.celula(x, NUM))
+            elif hasattr(x, "year"):
+                out.append(self.celula(x, DATA))
+            else:
+                out.append(x)
+        self.ws.append(out)
+        self.linhas += 1
+        self.colunas = max(self.colunas, len(out))
+
+    def cabecalho(self, titulos):
+        self.linha([self.celula(t, fonte=NEGRITO, fundo=CABECALHO, quebra=True) for t in titulos])
+
+    def filtro(self, primeira=1):
+        if self.linhas >= primeira:
+            self.ws.auto_filter.ref = f"A{primeira}:{get_column_letter(self.colunas)}{self.linhas}"
 
 
-def _larguras(ws, larguras):
-    for i, w in enumerate(larguras, 1):
-        ws.column_dimensions[get_column_letter(i)].width = w
-
-
-def gerar(rel, titulo, subtitulo, vinculos_qs, por_posto, postos=None):
-    """`postos`: linhas do resumo dos postos (só no EFNY)."""
-    wb = Workbook()
+def gerar(rel, titulo, subtitulo, vinculos_qs, por_posto, postos=None, com_bens=True):
+    """Com `com_bens`, `rel` precisa ter sido calculado com detalhe=True. `postos`: resumo dos postos (EFNY)."""
+    wb = Workbook(write_only=True)
     periodo = f"Saldo inicial em {rel.inicio:%d/%m/%Y} (início do dia) · saldo final em {rel.fim:%d/%m/%Y}"
 
     # 1. Conta × Depreciação
-    ws = wb.active
-    ws.title = "Conta x Depreciação"
-    ws["A1"], ws["A2"], ws["A3"] = titulo, subtitulo, periodo
-    ws["A1"].font = Font(bold=True, size=13)
-    _cabecalho(ws, ["Conta", "Descrição"] + [c[0] for c in COLUNAS_VALOR], 5)
-    r = 6
+    a = _Aba(wb, "Conta x Depreciação", [12, 48] + [16] * len(COLUNAS_VALOR))
+    a.ws.freeze_panes = "C6"
+    a.linha([a.celula(titulo, fonte=Font(bold=True, size=13))])
+    a.linha([subtitulo])
+    a.linha([periodo])
+    a.linha([])
+    a.cabecalho(["Conta", "Descrição"] + [c[0] for c in COLUNAS_VALOR])
     for l in rel.linhas:
-        ws.cell(r, 1, l.conta.codigo).font = NEGRITO
-        ws.cell(r, 2, f"{l.conta.descricao} ({l.bens_ativos} ativos)")
-        for j, (_, campo, _, sai) in enumerate(COLUNAS_VALOR, 3):
-            if campo:
-                ws.cell(r, j, _valor(l, campo, sai)).number_format = NUM
-        ws.cell(r + 1, 2, "Depreciação").font = DEPR
-        for j, (_, _, campo, sai) in enumerate(COLUNAS_VALOR, 3):
-            c = ws.cell(r + 1, j, _depr(l, campo, sai))
-            c.number_format, c.font = NUM, DEPR
-        r += 2
+        a.linha([a.celula(l.conta.codigo, fonte=NEGRITO), f"{l.conta.descricao} ({l.bens_ativos} ativos)"]
+                + [_valor(l, campo, sai) if campo else None for _, campo, _, sai in COLUNAS_VALOR])
+        a.linha([None, a.celula("Depreciação", fonte=DEPR)]
+                + [a.celula(_depr(l, dcampo, sai), NUM, DEPR) for _, _, dcampo, sai in COLUNAS_VALOR])
     if rel.linhas:
-        ws.cell(r, 2, "Total das contas").font = NEGRITO
-        ws.cell(r + 1, 2, "Total da depreciação").font = NEGRITO
-        for j, (_, campo, dcampo, sai) in enumerate(COLUNAS_VALOR, 3):
-            if campo:
-                c = ws.cell(r, j, float(-rel.total(campo) if sai else rel.total(campo)))
-                c.number_format, c.font = NUM, NEGRITO
-            c = ws.cell(r + 1, j, float(rel.total(dcampo) if sai else -rel.total(dcampo)))
-            c.number_format, c.font = NUM, Font(bold=True, color="B42318")
-    ws.freeze_panes = "C6"
-    _larguras(ws, [12, 48] + [16] * len(COLUNAS_VALOR))
+        a.linha([None, a.celula("Total das contas", fonte=NEGRITO)]
+                + [a.celula(float(-rel.total(campo) if sai else rel.total(campo)), NUM, NEGRITO) if campo else None
+                   for _, campo, _, sai in COLUNAS_VALOR])
+        a.linha([None, a.celula("Total da depreciação", fonte=NEGRITO)]
+                + [a.celula(float(rel.total(d) if sai else -rel.total(d)), NUM, DEPR_NEGRITO)
+                   for _, _, d, sai in COLUNAS_VALOR])
 
     # 2. Bens (um por linha, com valor e depreciação de cada coluna)
-    wb_b = wb.create_sheet("Bens")
-    detalhe = ct.relatorio(vinculos_qs, rel.inicio, rel.fim, agrupar=lambda v: v.pk)
-    vinc = {v.pk: v for v in vinculos_qs.filter(pk__in=detalhe.grupos.keys())
-            .select_related("numero__inventario__posto", "bem__conta")}
-    eventos = {}
-    for m in detalhe.movimentos:
-        eventos.setdefault(m.vinculo.pk, []).append(m.tipo)
-    titulos = (["Posto"] if por_posto else []) + ["Inventário", "Nº", "Descrição", "Incorporação", "Aquisição",
-                                                    "Conta", "Movimentações no período"]
-    for nome, campo, dcampo, _ in COLUNAS_VALOR:
-        if campo:
-            titulos.append(nome)
-        titulos.append(f"{nome} – depreciação" if campo else nome)
-    _cabecalho(wb_b, titulos, 1)
-    linhas = []
-    for pk, ls in detalhe.grupos.items():
-        if ls:
-            linhas.append((vinc[pk], ls[0]))
-    linhas.sort(key=lambda x: (x[0].numero.inventario.posto.nome, x[0].numero.inventario.nome,
-                               x[1].conta.codigo, x[0].numero.numero))
-    for i, (v, l) in enumerate(linhas, 2):
-        vals = ([v.numero.inventario.posto.nome] if por_posto else []) + [
-            v.numero.inventario.nome, v.numero.numero, v.descricao, v.data_incorporacao,
-            v.bem.data_incorporacao_original, l.conta.codigo, ", ".join(eventos.get(v.pk, []))]
-        for nome, campo, dcampo, sai in COLUNAS_VALOR:
-            if campo:
-                vals.append(_valor(l, campo, sai))
-            vals.append(_depr(l, dcampo, sai))
-        for j, x in enumerate(vals, 1):
-            c = wb_b.cell(i, j, x)
-            if isinstance(x, float):
-                c.number_format = NUM
-            elif hasattr(x, "year"):
-                c.number_format = "dd/mm/yyyy"
-    wb_b.freeze_panes = wb_b.cell(2, 4 if por_posto else 3)
-    wb_b.auto_filter.ref = wb_b.dimensions
-    _larguras(wb_b, ([16] if por_posto else []) + [16, 8, 60, 12, 12, 11, 24] + [14] * 13)
+    if com_bens:
+        _aba_bens(wb, rel, vinculos_qs, por_posto)
 
-    # 3. Movimentações
-    wm = wb.create_sheet("Movimentações")
-    _cabecalho(wm, ["Data", "Movimentação"] + (["Posto"] if por_posto else []) +
-               ["Inventário", "Nº", "Descrição", "Conta", "Valor", "Depreciação acumulada"], 1)
-    for i, m in enumerate(rel.movimentos, 2):
-        v = m.vinculo
-        vals = [m.data, m.tipo] + ([v.numero.inventario.posto.nome] if por_posto else []) + [
-            v.numero.inventario.nome, v.numero.numero, v.descricao, v.bem.conta.codigo, float(m.valor),
-            float(m.depreciacao)]
-        for j, x in enumerate(vals, 1):
-            c = wm.cell(i, j, x)
-            c.number_format = "dd/mm/yyyy" if j == 1 else (NUM if isinstance(x, float) else c.number_format)
-    wm.auto_filter.ref = wm.dimensions
-    _larguras(wm, [12, 30] + ([16] if por_posto else []) + [16, 8, 60, 11, 14, 14])
-
-    # 4. Postos (EFNY)
-    if postos is not None:
-        wp = wb.create_sheet("Postos")
-        _cabecalho(wp, ["Continente", "Posto", "País", "Inventários", "Bens ativos", f"Valor em {rel.fim:%d/%m/%Y}",
-                        "Depreciação acumulada", "Última movimentação", "Tipo", "Inventário"], 1)
-        for i, x in enumerate(postos, 2):
-            p, u = x["posto"], x["ultima"]
-            vals = [p.continente or "", p.nome, p.pais, ", ".join(f"{inv.nome} ({inv.moeda})" for inv in x["inventarios"]),
-                    x["ativos"], float(x["saldo"]), float(-x["depr"]),
-                    u and u["data"], u and u["tipo"], u and u["inventario"].nome]
-            for j, val in enumerate(vals, 1):
-                c = wp.cell(i, j, val)
-                if j in (6, 7):
-                    c.number_format = NUM
-                elif j == 8:
-                    c.number_format = "dd/mm/yyyy"
-        wp.auto_filter.ref = wp.dimensions
-        _larguras(wp, [22, 20, 16, 40, 11, 16, 18, 14, 14, 16])
-
+    _abas_finais(wb, rel, por_posto, postos)
     buf = BytesIO()
     wb.save(buf)
     return buf.getvalue()
+
+
+def _aba_bens(wb, rel, vinculos_qs, por_posto):
+    b = _Aba(wb, "Bens", ([16] if por_posto else []) + [16, 8, 60, 12, 12, 11, 24] + [14] * 13)
+    b.ws.freeze_panes = "E2" if por_posto else "D2"
+    titulos = (["Posto"] if por_posto else []) + ["Inventário", "Nº", "Descrição", "Incorporação", "Aquisição",
+                                                    "Conta", "Movimentações no período"]
+    for nome, campo, _, _ in COLUNAS_VALOR:
+        if campo:
+            titulos.append(nome)
+        titulos.append(f"{nome} – depreciação" if campo else nome)
+    b.cabecalho(titulos)
+    eventos = {}
+    for m in rel.movimentos:
+        eventos.setdefault(m.vinculo.pk, []).append(m.tipo)
+    dados = {}
+    for r in vinculos_qs.values_list("pk", "numero__inventario__posto__nome", "numero__inventario__nome",
+                                     "numero__numero", "descricao", "data_incorporacao",
+                                     "bem__data_incorporacao_original").iterator(chunk_size=5000):
+        if r[0] in rel.detalhe:
+            dados[r[0]] = r
+    ordem = sorted(dados.values(), key=lambda r: (r[1], r[2], rel.detalhe[r[0]].conta.codigo, r[3]))
+    for pk, posto, inv, numero, descricao, inc, aquis in ordem:
+        l = rel.detalhe[pk]
+        vals = ([posto] if por_posto else []) + [inv, numero, descricao, inc, aquis, l.conta.codigo,
+                                                 ", ".join(eventos.get(pk, []))]
+        for _, campo, dcampo, sai in COLUNAS_VALOR:
+            # zeros ficam em branco: a maior parte dos bens não tem movimentação, e cada célula escrita custa
+            if campo:
+                vals.append(_valor(l, campo, sai) or None)
+            vals.append(_depr(l, dcampo, sai) or None)
+        b.linha(vals)
+    b.filtro()
+
+
+def _abas_finais(wb, rel, por_posto, postos):
+    # 3. Movimentações
+    m_ = _Aba(wb, "Movimentações", [12, 30] + ([16] if por_posto else []) + [16, 8, 60, 11, 14, 14])
+    m_.cabecalho(["Data", "Movimentação"] + (["Posto"] if por_posto else []) +
+                 ["Inventário", "Nº", "Descrição", "Conta", "Valor", "Depreciação acumulada"])
+    for m in rel.movimentos:
+        v = m.vinculo
+        m_.linha([m.data, m.tipo] + ([v.numero.inventario.posto.nome] if por_posto else []) + [
+            v.numero.inventario.nome, v.numero.numero, v.descricao, v.bem.conta.codigo, float(m.valor),
+            float(m.depreciacao)])
+    m_.filtro()
+
+    # 4. Postos (EFNY)
+    if postos is not None:
+        p_ = _Aba(wb, "Postos", [22, 20, 16, 40, 11, 16, 18, 14, 14, 16])
+        p_.cabecalho(["Continente", "Posto", "País", "Inventários", "Bens ativos", f"Valor em {rel.fim:%d/%m/%Y}",
+                      "Depreciação acumulada", "Última movimentação", "Tipo", "Inventário"])
+        for x in postos:
+            p, u = x["posto"], x["ultima"]
+            p_.linha([p.continente or "", p.nome, p.pais,
+                      ", ".join(f"{inv.nome} ({inv.moeda})" for inv in x["inventarios"]),
+                      x["ativos"], float(x["saldo"]), float(-x["depr"]),
+                      u and u["data"], u and u["tipo"], u and u["inventario"].nome])
+        p_.filtro()

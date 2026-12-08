@@ -106,6 +106,8 @@ Demais comandos:
 
 Testes: `python manage.py test inventario`.
 
+O Manual de Patrimônio e Inventário (versão 2022) é servido pelo sistema a partir de `documentos/manual-patrimonio-2022.pdf`. A pasta `documentos/` não integra o repositório; o arquivo deve ser copiado para o servidor.
+
 ## Servidor de demonstração (PythonAnywhere)
 
 Os dados do servidor são a referência: atualizações transportam apenas código e migrações; o `db.sqlite3` do servidor não é substituído.

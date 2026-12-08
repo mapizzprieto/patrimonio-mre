@@ -56,17 +56,28 @@ def depreciacao(valor, residual, vida_util, aquisicao, em, casas=CASAS):
 
 # ---------------------------------------------------------------- dados
 
-def _aquisicoes(vinculos):
+def _aquisicoes(vinculos, base_qs):
     """Data de aquisição de cada vínculo: a do bem (planilha, coluna I) ou a primeira incorporação do
     mesmo bem num inventário que não seja de terceiros."""
     from .models import Vinculo
-    bens = {v.bem_id for v in vinculos}
     primeira = {}
-    for bem_id, d in (Vinculo.objects.filter(bem_id__in=bens, numero__inventario__terceiros=False)
+    # subconsulta, não lista de ids: o SQLite limita o número de parâmetros (inventário da SERE: ~60 mil)
+    for bem_id, d in (Vinculo.objects.filter(bem__in=base_qs.values("bem"), numero__inventario__terceiros=False)
                       .order_by("data_incorporacao").values_list("bem_id", "data_incorporacao")):
         primeira.setdefault(bem_id, d)
-    return {v.pk: v.bem.data_incorporacao_original or primeira.get(v.bem_id) or v.data_incorporacao
+    return {v.pk: v.aquisicao_original or primeira.get(v.bem_id) or v.data_incorporacao
             for v in vinculos}
+
+
+class _Linha:
+    """Vínculo em forma leve (sem instanciar modelos): o inventário da SERE tem dezenas de milhares."""
+    CAMPOS = ("pk", "bem_id", "conta_id", "aquisicao_original", "data_incorporacao", "data_baixa", "valor_inicial",
+              "vinculo_origem_id", "forma_incorporacao", "motivo_baixa", "inventario_id", "moeda", "posto_id")
+    __slots__ = CAMPOS
+
+    def __init__(self, valores):
+        for c, x in zip(self.CAMPOS, valores):
+            setattr(self, c, x)
 
 
 def _valores(v, baixas_parciais):
@@ -165,6 +176,7 @@ class Relatorio:
     movimentos: list = field(default_factory=list)
     moedas: set = field(default_factory=set)
     grupos: dict = field(default_factory=dict)
+    detalhe: dict = field(default_factory=dict)
 
     def total(self, campo):
         return sum((getattr(l, campo) for l in self.linhas), ZERO)
@@ -174,38 +186,47 @@ class Relatorio:
         return all(l.confere for l in self.linhas)
 
 
-def relatorio(vinculos_qs, inicio, fim, agrupar=None):
+def relatorio(vinculos_qs, inicio, fim, agrupar=None, detalhe=False):
     """Saldos e movimentações por conta entre `inicio` e `fim` (inclusive), para o conjunto de vínculos dado
     (ex.: todos os inventários de um posto siafizado). Transferências entre vínculos do próprio conjunto
     aparecem como transferências (somam zero se o valor não mudou); de/para fora, como entradas e saídas.
-    Com `agrupar` (função vínculo → chave, ex.: o posto), também monta as linhas de cada grupo em rel.grupos."""
+    Com `agrupar` (função vínculo → chave, ex.: o inventário), também monta as linhas de cada grupo em rel.grupos.
+    Com `detalhe`, guarda a linha de cada bem em rel.detalhe {pk do vínculo: LinhaConta}."""
     from .models import BaixaParcial, Conta, Vinculo
     vespera = inicio - timedelta(days=1)
-    vinculos = list(vinculos_qs.filter(numero__inventario__terceiros=False, data_incorporacao__lte=fim)
-                    .exclude(data_baixa__lt=inicio)
-                    .select_related("bem__conta", "numero__inventario__posto"))
+    base = (vinculos_qs.filter(numero__inventario__terceiros=False, data_incorporacao__lte=fim)
+            .exclude(data_baixa__lt=inicio))
+    vinculos = [_Linha(r) for r in base.values_list(
+        "pk", "bem_id", "bem__conta_id", "bem__data_incorporacao_original", "data_incorporacao", "data_baixa",
+        "valor_inicial", "vinculo_origem_id", "forma_incorporacao", "motivo_baixa", "numero__inventario_id",
+        "numero__inventario__moeda", "numero__inventario__posto_id")]
     ids = {v.pk for v in vinculos}
     sucessores = defaultdict(list)
-    for origem, destino in Vinculo.objects.filter(vinculo_origem_id__in=ids).values_list("vinculo_origem_id", "pk"):
+    for origem, destino in (Vinculo.objects.filter(vinculo_origem__in=base.values("pk"))
+                            .values_list("vinculo_origem_id", "pk")):
         sucessores[origem].append(destino)
     bps = defaultdict(list)
-    for bp in BaixaParcial.objects.filter(vinculo_id__in=ids).order_by("data", "pk"):
+    for bp in BaixaParcial.objects.filter(vinculo__in=base.values("pk")).order_by("data", "pk"):
         bps[bp.vinculo_id].append(bp)
-    aquis = _aquisicoes(vinculos)
-    linhas = {c.pk: LinhaConta(conta=c) for c in Conta.objects.all()}
+    aquis = _aquisicoes(vinculos, base)
+    contas = {c.pk: c for c in Conta.objects.all()}
+    linhas = {pk: LinhaConta(conta=c) for pk, c in contas.items()}
     rel = Relatorio(inicio=inicio, fim=fim)
 
     for v in vinculos:
-        conta = v.bem.conta
+        conta = contas[v.conta_id]
         alvos = [linhas[conta.pk]]
         if agrupar:
             g = rel.grupos.setdefault(agrupar(v), {})
             alvos.append(g.setdefault(conta.pk, LinhaConta(conta=conta)))
+        if detalhe:
+            rel.detalhe[v.pk] = LinhaConta(conta=conta)
+            alvos.append(rel.detalhe[v.pk])
 
         def soma(campo, valor_, alvos=alvos):
             for x in alvos:
                 setattr(x, campo, getattr(x, campo) + valor_)
-        rel.moedas.add(v.numero.inventario.moeda)
+        rel.moedas.add(v.moeda)
         seg = _valores(v, bps[v.pk])
         dep = lambda valor, d: depreciacao(valor, conta.valor_residual, conta.vida_util_meses, aquis[v.pk], d)
         ativo_ini = v.data_incorporacao <= vespera and not (v.data_baixa and v.data_baixa <= vespera)
@@ -264,6 +285,15 @@ def relatorio(vinculos_qs, inicio, fim, agrupar=None):
             else:
                 soma("baixas", valor)
                 soma("depr_baixada", final)
+
+    # os objetos completos só são carregados para os bens que tiveram movimentação
+    pks = {m.vinculo.pk for m in rel.movimentos}
+    objetos = {}
+    for i in range(0, len(pks), 500):
+        lote = list(pks)[i:i + 500]
+        objetos.update(Vinculo.objects.select_related("bem__conta", "numero__inventario__posto").in_bulk(lote))
+    for m in rel.movimentos:
+        m.vinculo = objetos[m.vinculo.pk]
 
     rel.linhas = [l for l in linhas.values() if not l.vazia]
     for chave, g in rel.grupos.items():

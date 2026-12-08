@@ -2,6 +2,7 @@
 from datetime import date
 from urllib.parse import urlencode
 
+from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied, ValidationError
@@ -788,3 +789,16 @@ def receber_transito(request, pk):
                              ("Primeira incorporação no MRE", f"{o.bem.primeira_incorporacao:%d/%m/%Y}"),
                              ("Enviado em", f"{t.data_envio:%d/%m/%Y}, expediente {t.expediente}")],
                      resumo_titulo="Bem enviado")
+
+
+MANUAL = settings.BASE_DIR / "documentos" / "manual-patrimonio-2022.pdf"
+
+
+@login_required
+def manual(request):
+    """Manual de Patrimônio e Inventário, versão 2022. O arquivo fica fora do repositório (documentos/)."""
+    from django.http import FileResponse, Http404
+    if not MANUAL.exists():
+        raise Http404("O manual ainda não foi colocado no servidor.")
+    return FileResponse(open(MANUAL, "rb"), content_type="application/pdf",
+                        filename="Manual de Patrimônio e Inventário (2022).pdf")
