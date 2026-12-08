@@ -1344,3 +1344,10 @@ class ManualTests(Base):
         self.client.force_login(User.objects.create_user("u"))
         r = self.client.get(reverse("manual"))
         self.assertIn(r.status_code, (200, 404))  # 404 se o arquivo não estiver em documentos/
+
+
+class ConjuntoTests(Base):
+    def test_caracteristicas_nao_sao_pecas(self):
+        d = "Estante (rack) de ferro com 3 prateleiras para baterias, peso: 30 kg/cada, cor: marrom."
+        self.assertIsNone(s.sugestao_baixa_parcial(d)["total"])
+        self.assertIsNone(s.sugestao_baixa_parcial("ARMÁRIO DE METAL COM 2 PORTAS E 4 PRATELEIRAS")["total"])

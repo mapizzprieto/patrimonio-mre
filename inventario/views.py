@@ -252,7 +252,7 @@ def ficha(request, pk):
         "situacao": v.situacao(), "valor": moeda(v.valor_inicial, v.numero.inventario.moeda),
         "pode_operar": pode_operar(request.user, v.numero.inventario.posto),
         "pode_baixar": v.data_baixa is None,
-        # provisório: conjuntos reconhecidos pela descrição ("COM N PEÇAS" ou lista de quantidades)
+        # provisório: conjuntos reconhecidos pelo cabeçalho "COM N PEÇAS" ou com baixa parcial anterior
         "pode_baixa_parcial": v.data_baixa is None and (s.sugestao_baixa_parcial(v.descricao)["total"] is not None
                                                         or v.baixas_parciais.exists()),
         "rotulo_envio": rotulo_envio(v.numero.inventario),

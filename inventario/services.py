@@ -252,9 +252,10 @@ def _soma_pecas_listadas(descricao):
 
 
 def sugestao_baixa_parcial(descricao):
-    """Total de peças sugerido (o do cabeçalho; na falta, a soma da lista) e a soma da lista, para conferência."""
-    cab, soma = _num_pecas_cabecalho(descricao), _soma_pecas_listadas(descricao)
-    return {"total": cab or soma, "cabecalho": cab, "soma": soma}
+    """Total de peças sugerido: o do cabeçalho ("COM N PEÇAS"). A soma das quantidades listadas serve só para
+    conferência: sozinha, confunde características do bem com peças ("3 prateleiras", "30 kg/cada")."""
+    cab = _num_pecas_cabecalho(descricao)
+    return {"total": cab, "cabecalho": cab, "soma": _soma_pecas_listadas(descricao) if cab else None}
 
 
 def descricao_apos_baixa(descricao, quantidade):
