@@ -2,9 +2,17 @@
 
 Sistema web de registro do patrimônio dos postos no exterior e da SERE, concebido para substituir as planilhas de patrimônio. Trata-se de protótipo, destinado a testes com dados reais e à validação das regras de negócio; não constitui sistema oficial.
 
-Tecnologia: Python 3.13, Django 5.2, SQLite (substituível por PostgreSQL mediante configuração). Não há dependência de serviços externos.
+Tecnologia: Python 3.13, Django 5.2, SQLite. Não há dependência de serviços externos.
 
-Regras de negócio: [`docs/regras-de-negocio.md`](docs/regras-de-negocio.md).
+Documentação:
+
+| Documento | Conteúdo |
+|---|---|
+| [`docs/regras-de-negocio.md`](docs/regras-de-negocio.md) | Regras de negócio. |
+| [`docs/decisoes.md`](docs/decisoes.md) | Fundamentação das decisões e alternativas descartadas. |
+| [`docs/pendencias.md`](docs/pendencias.md) | Itens identificados e não implementados. |
+| [`docs/implantacao.md`](docs/implantacao.md) | Características técnicas e itens entregues. |
+| [`CLAUDE.md`](CLAUDE.md) | Instruções para desenvolvimento assistido por IA. |
 
 ## Conceitos
 

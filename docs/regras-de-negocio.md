@@ -1,6 +1,6 @@
 # Regras de negócio
 
-Regras definidas com a área de patrimônio durante o desenvolvimento do protótipo. "Manual" designa o Manual de Patrimônio e Inventário, versão 2022. Entre parênteses, o módulo que implementa cada regra.
+Regras definidas pela CPAT durante o desenvolvimento do protótipo. "Manual" designa o Manual de Patrimônio e Inventário, versão 2022. Entre parênteses, o módulo que implementa cada regra.
 
 ## Papel da CPAT
 
@@ -91,14 +91,5 @@ Regras definidas com a área de patrimônio durante o desenvolvimento do protót
 - Correções de texto: remoção de "_x000D_" (quebra de linha gravada como texto) e restauração de acentos substituídos por letras gregas em planilhas salvas em sistema configurado em grego.
 
 ## Pendências
-- Revisão do tratamento dos bens de terceiros, dispensadas as restrições da planilha.
 
-- Coleta sem conexão.
-- Resultado "encontrado incompleto" para conjuntos com peças faltantes.
-- Despacho da CPAT vinculado a cada movimentação.
-- Registro do saldo SIAFI por conta, para conciliação.
-- Busca restrita a inventários, posto ou continente.
-- Padronização de descrições; número de série em campo próprio.
-- Bens com quantidade ou composição estruturada (conjuntos; itens idênticos controlados por contagem). Requer conversão das planilhas.
-- PDF do relatório anual da unidade (SERE).
-- Adequação das telas ao celular.
+Ver [`pendencias.md`](pendencias.md). Fundamentação das regras: [`decisoes.md`](decisoes.md).
