@@ -20,7 +20,13 @@ Regras definidas com a área de patrimônio durante o desenvolvimento do protót
 ## Números e vínculos (`services.py`)
 
 - O número de registro pertence ao inventário e não é reatribuído a outro bem. Número sem bem é número vago e pode ser utilizado em incorporação, com menção no expediente.
-- Transferência: incorporação no destino e baixa na origem, com mesma data e expediente. O bem é o mesmo; o vínculo é novo.
+- Transferência entre inventários do mesmo posto (manual, 10.8): incorporação no destino e baixa na origem, simultâneas, com mesma data e expediente. O bem é o mesmo; o vínculo é novo.
+- Transferência entre postos (manual, 10.7), em duas etapas:
+  - envio: a origem indica o posto de destino, a data e o minimemo de referência; o bem permanece ativo na origem, com a anotação "Item em trânsito para {posto} desde {data}, conforme minimemo número {nº}";
+  - chegada: o posto de destino escolhe o inventário, informa a data de chegada e o valor inicial na sua moeda (não há conversão automática) e confirma; o sistema incorpora no destino, baixa na origem e registra as anotações dos itens 10.7.3.3 e 10.7.4.4;
+  - origem e destino podem cancelar o trânsito, com retirada da anotação;
+  - sem envio registrado, o destino pode receber diretamente o bem ativo de outro inventário.
+- Em todas as transferências, a data de aquisição é preservada.
 - Reincorporação: novo vínculo no mesmo número e no mesmo bem.
 
 ## Baixa parcial (`services.py`)
@@ -83,7 +89,6 @@ Regras definidas com a área de patrimônio durante o desenvolvimento do protót
 - Correções de texto: remoção de "_x000D_" (quebra de linha gravada como texto) e restauração de acentos substituídos por letras gregas em planilhas salvas em sistema configurado em grego.
 
 ## Pendências
-- Transferência entre postos em duas etapas: envio pela origem (bem ativo, "em trânsito") e confirmação de chegada pelo destino (manual, 10.7).
 - Revisão do tratamento dos bens de terceiros, dispensadas as restrições da planilha.
 
 - Coleta sem conexão.

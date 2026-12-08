@@ -776,3 +776,39 @@ class BaixaParcial(models.Model):
 
     def __str__(self):
         return f"{self.quantidade} de {self.total_pecas} peças – {self.data:%d/%m/%Y}"
+
+
+class Transito(models.Model):
+    """Transferência entre postos em duas etapas (manual, 10.7): a origem informa o envio; o bem continua
+    ativo na origem, "em trânsito", até o posto de destino confirmar a chegada e escolher o inventário."""
+
+    class Situacao(models.TextChoices):
+        EM_TRANSITO = "em_transito", "Em trânsito"
+        RECEBIDO = "recebido", "Recebido"
+        CANCELADO = "cancelado", "Cancelado"
+
+    vinculo = models.ForeignKey(Vinculo, on_delete=models.PROTECT, related_name="transitos",
+                                verbose_name="bem na origem")
+    posto_destino = models.ForeignKey(Posto, on_delete=models.PROTECT, related_name="transitos_a_receber")
+    data_envio = models.DateField("data do envio")
+    expediente = models.CharField("minimemo de referência", max_length=255)
+    situacao = models.CharField(max_length=12, choices=Situacao.choices, default=Situacao.EM_TRANSITO)
+    observacoes_antes = models.TextField(blank=True, help_text="Observações do bem antes da anotação de trânsito.")
+    enviado_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+                                    related_name="+")
+    concluido_em = models.DateTimeField(null=True, blank=True)
+    concluido_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+                                      related_name="+")
+    vinculo_destino = models.ForeignKey(Vinculo, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    motivo_cancelamento = models.TextField(blank=True)
+    history = HistoricalRecords()
+
+    class Meta:
+        ordering = ["-data_envio", "-pk"]
+        verbose_name = "bem em trânsito"
+        verbose_name_plural = "bens em trânsito"
+        constraints = [models.UniqueConstraint(fields=["vinculo"], condition=models.Q(situacao="em_transito"),
+                                               name="um_transito_aberto_por_bem")]
+
+    def __str__(self):
+        return f"{self.vinculo} → {self.posto_destino} ({self.get_situacao_display()})"

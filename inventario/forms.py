@@ -5,7 +5,7 @@ from django import forms
 from .locais import ordenados
 from django.core.exceptions import ValidationError
 
-from .models import Conta, Inventario, Local, Numero, Vinculo
+from .models import Posto, Conta, Inventario, Local, Numero, Vinculo
 
 FORMAS_NOVAS = [(v, l) for v, l in Vinculo.Forma.choices
                 if v in (Vinculo.Forma.COMPRA, Vinculo.Forma.DOACAO, Vinculo.Forma.OUTRA)]
@@ -271,3 +271,36 @@ class BaixaParcialForm(forms.Form):
 class EliminarRegistroForm(forms.Form):
     motivo = forms.CharField(label="Motivo", widget=forms.Textarea(attrs={"rows": 3}),
                              help_text="Ex.: bem incorporado em duplicidade; registro de bem de consumo.")
+
+
+class EnviarPostoForm(forms.Form):
+    posto_destino = forms.ModelChoiceField(Posto.objects.none(), label="Posto de destino")
+    data = forms.DateField(label="Data do envio", widget=DATA)
+    expediente = forms.CharField(label="Minimemo de referência", max_length=255)
+
+    def __init__(self, *args, origem, **kw):
+        super().__init__(*args, **kw)
+        self.fields["posto_destino"].queryset = Posto.objects.exclude(pk=origem.pk).order_by("nome")
+        self.fields["posto_destino"].help_text = ("O posto de destino escolhe o inventário ao confirmar a chegada. "
+                                                  "Até lá, o bem continua ativo aqui.")
+
+
+class CancelarTransitoForm(forms.Form):
+    motivo = forms.CharField(label="Motivo", widget=forms.Textarea(attrs={"rows": 2}), required=False)
+
+
+class ReceberTransitoForm(forms.Form):
+    inventario = forms.ModelChoiceField(Inventario.objects.none(), label="Incorporar no inventário")
+    data = forms.DateField(label="Data de chegada", widget=DATA,
+                           help_text="Data do despacho que confirma a chegada (manual, 10.7.4.2).")
+    expediente = forms.CharField(label="Minimemo de referência", max_length=255)
+    valor_inicial = forms.DecimalField(label="Valor inicial", max_digits=18, decimal_places=4, min_value=0,
+                                       help_text="Na moeda do inventário de destino. Não há conversão automática.")
+    observacoes = forms.CharField(label="Observações", widget=forms.Textarea(attrs={"rows": 2}), required=False,
+                                  help_text="A anotação de origem do bem (manual, 10.7.4.4) é incluída automaticamente.")
+
+    def __init__(self, *args, transito, **kw):
+        super().__init__(*args, **kw)
+        self.fields["inventario"].queryset = transito.posto_destino.inventarios.filter(terceiros=False)
+        self.fields["inventario"].label_from_instance = lambda i: f"{i.nome} ({i.moeda})"
+        self.fields["expediente"].initial = transito.expediente

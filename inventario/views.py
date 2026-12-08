@@ -14,7 +14,7 @@ from django.views.decorators.http import require_POST
 from . import forms as f
 from . import services as s
 from .permissoes import eh_cpat, exigir_operacao, pode_operar, postos_que_opera
-from .models import Conta, Inventario, Numero, Posto, Vinculo
+from .models import Transito, Conta, Inventario, Numero, Posto, Vinculo
 
 POR_PAGINA = 50
 
@@ -54,7 +54,9 @@ def _vinculo(request, pk, operar=True):
 
 def _operacao(request, *, titulo, form, botao, voltar, contexto=None, resumo=None, confirmar=False, hidden=None,
               resumo_titulo="Confira antes de confirmar"):
-    voltar_url = reverse("ficha", args=[voltar.pk]) if isinstance(voltar, Vinculo) else reverse("inventario", args=[voltar.pk])
+    voltar_url = (reverse("ficha", args=[voltar.pk]) if isinstance(voltar, Vinculo) else
+                  reverse("posto", args=[voltar.pk]) if isinstance(voltar, Posto) else
+                  reverse("inventario", args=[voltar.pk]))
     return render(request, "inventario/operacao.html", {
         "titulo": titulo, "form": form, "botao": botao, "voltar_url": voltar_url, "contexto": contexto,
         "resumo": resumo, "resumo_titulo": resumo_titulo, "confirmar": confirmar, "hidden": hidden or []})
@@ -139,6 +141,11 @@ def posto(request, pk):
         "baixas": base.filter(data_baixa__isnull=False).order_by("-data_baixa", "-pk")[:10],
         "sem_chancelaria": p.falta_chancelaria,
         "pode_operar": pode_operar(request.user, p),
+        "a_receber": Transito.objects.filter(posto_destino=p, situacao=Transito.Situacao.EM_TRANSITO)
+        .select_related("vinculo__numero__inventario__posto"),
+        "enviados": Transito.objects.filter(vinculo__numero__inventario__posto=p,
+                                            situacao=Transito.Situacao.EM_TRANSITO)
+        .select_related("vinculo__numero__inventario", "posto_destino"),
     })
 
 
@@ -242,6 +249,7 @@ def ficha(request, pk):
         "situacao": v.situacao(), "valor": moeda(v.valor_inicial, v.numero.inventario.moeda),
         "pode_operar": pode_operar(request.user, v.numero.inventario.posto),
         "pode_baixar": v.data_baixa is None,
+        "transito": v.transitos.filter(situacao=Transito.Situacao.EM_TRANSITO).select_related("posto_destino").first(),
         "baixas_parciais": v.baixas_parciais.select_related("registrado_por"),
         "pode_reincorporar": (v.data_baixa is not None and not hasattr(v, "vinculo_seguinte")
                               and v.motivo_baixa != Vinculo.Motivo.TRANSFERENCIA
@@ -323,10 +331,10 @@ def receber_transferencia(request, pk):
             return _operacao(request, titulo="Receber transferência", form=form, botao="Confirmar transferência",
                              voltar=inv, contexto=inv, resumo=resumo, confirmar=True, resumo_titulo="Bem na origem")
         try:
-            v = s.transferir(vinculo_origem=o, inventario_destino=inv, data=c["data"], expediente=c["expediente"],
-                             valor_inicial=c["valor_inicial"], descricao=c["descricao"] or None,
-                             estado=c["estado"] or None, local=c["local"],
-                             responsavel=c["responsavel"], observacoes=c["observacoes"])
+            v = s.receber(vinculo_origem=o, inventario_destino=inv, data=c["data"], expediente=c["expediente"],
+                          valor_inicial=c["valor_inicial"], usuario=request.user, descricao=c["descricao"] or None,
+                          estado=c["estado"] or None, local=c["local"],
+                          responsavel=c["responsavel"], observacoes=c["observacoes"])
         except ValidationError as e:
             _erros(form, e)
         else:
@@ -693,3 +701,80 @@ def problemas(request, pk):
         if p.vinculos is not None:
             p.exemplos = list(p.vinculos.select_related("numero").order_by("-numero__numero")[:8])
     return render(request, "inventario/problemas.html", {"inv": inv, "problemas": lista, "pode_operar": operar})
+
+
+# ---------------------------------------------------------------- trânsito entre postos (manual, 10.7)
+
+@login_required
+def enviar_para_posto(request, pk):
+    v = _vinculo(request, pk)
+    form = f.EnviarPostoForm(request.POST or None, origem=v.numero.inventario.posto)
+    if request.method == "POST" and form.is_valid():
+        c = form.cleaned_data
+        try:
+            s.enviar_para_posto(vinculo=v, posto_destino=c["posto_destino"], data=c["data"],
+                                expediente=c["expediente"], usuario=request.user)
+        except ValidationError as e:
+            _erros(form, e)
+        else:
+            messages.success(request, f"Bem em trânsito para {c['posto_destino']}. Ele continua ativo aqui até "
+                                      f"o posto de destino confirmar a chegada.")
+            return redirect("ficha", v.pk)
+    return _operacao(request, titulo="Enviar para outro posto", form=form, botao="Registrar envio", voltar=v,
+                     contexto=v.numero.inventario, resumo=[("Bem", f"nº {v.numero.numero} – {v.descricao}")],
+                     resumo_titulo="Transferência entre postos (manual, 10.7)")
+
+
+def _pode_mexer_no_transito(user, t):
+    return pode_operar(user, t.vinculo.numero.inventario.posto) or pode_operar(user, t.posto_destino)
+
+
+@login_required
+def cancelar_transito(request, pk):
+    t = get_object_or_404(Transito.objects.select_related("vinculo__numero__inventario__posto", "posto_destino"), pk=pk)
+    if not _pode_mexer_no_transito(request.user, t):
+        raise PermissionDenied
+    form = f.CancelarTransitoForm(request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        try:
+            s.cancelar_transito(transito=t, usuario=request.user, motivo=form.cleaned_data["motivo"])
+        except ValidationError as e:
+            _erros(form, e)
+        else:
+            messages.success(request, "Trânsito cancelado; a anotação foi retirada das observações do bem.")
+            return redirect("ficha", t.vinculo_id)
+    v = t.vinculo
+    return _operacao(request, titulo="Cancelar trânsito", form=form, botao="Cancelar trânsito", voltar=v,
+                     contexto=v.numero.inventario,
+                     resumo=[("Bem", f"{v.numero.inventario} – nº {v.numero.numero} – {v.descricao}"),
+                             ("Destino", t.posto_destino), ("Enviado em", f"{t.data_envio:%d/%m/%Y}"),
+                             ("Minimemo", t.expediente)], resumo_titulo="Bem em trânsito")
+
+
+@login_required
+def receber_transito(request, pk):
+    t = get_object_or_404(Transito.objects.select_related("vinculo__numero__inventario__posto", "posto_destino"),
+                          pk=pk, situacao=Transito.Situacao.EM_TRANSITO)
+    exigir_operacao(request.user, t.posto_destino)
+    o = t.vinculo
+    oi = o.numero.inventario
+    form = f.ReceberTransitoForm(request.POST or None, transito=t)
+    if request.method == "POST" and form.is_valid():
+        c = form.cleaned_data
+        try:
+            v = s.receber(vinculo_origem=o, inventario_destino=c["inventario"], data=c["data"],
+                          expediente=c["expediente"], valor_inicial=c["valor_inicial"], usuario=request.user,
+                          observacoes=c["observacoes"])
+        except ValidationError as e:
+            _erros(form, e)
+        else:
+            messages.success(request, f"Bem recebido: nº {v.numero.numero} em {v.numero.inventario}; baixado em "
+                                      f"{oi} nº {o.numero.numero}.")
+            return redirect("ficha", v.pk)
+    return _operacao(request, titulo="Receber bem em trânsito", form=form, botao="Confirmar chegada",
+                     voltar=t.posto_destino, contexto=None,
+                     resumo=[("Origem", f"{oi} – nº {o.numero.numero}"), ("Descrição", o.descricao),
+                             ("Conta", o.bem.conta), ("Valor inicial na origem", moeda(o.valor_inicial, oi.moeda)),
+                             ("Primeira incorporação no MRE", f"{o.bem.primeira_incorporacao:%d/%m/%Y}"),
+                             ("Enviado em", f"{t.data_envio:%d/%m/%Y}, minimemo {t.expediente}")],
+                     resumo_titulo="Bem enviado")

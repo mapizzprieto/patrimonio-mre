@@ -1257,3 +1257,77 @@ class TerceirosSemContaTests(Base):
         from .importacao.planilha import ESTADOS
         self.assertEqual(ESTADOS["RUIM"], "pessimo")
         self.assertNotIn("ruim", Vinculo.Estado.values)
+
+
+class TransitoTests(Base):
+    def setUp(self):
+        super().setUp()
+        from django.contrib.auth.models import User
+        from .models import PerfilUsuario
+        self.v = self.novo(observacoes="Cadeira da sala 2")
+        self.op_seul = User.objects.create_user("seul")
+        PerfilUsuario.objects.create(usuario=self.op_seul, tipo="operador").postos.set([self.seul.posto])
+        self.op_lon = User.objects.create_user("lon")
+        PerfilUsuario.objects.create(usuario=self.op_lon, tipo="operador").postos.set([self.londres.posto])
+
+    def test_envio_mantem_ativo_e_chegada_conclui_com_anotacoes(self):
+        t = s.enviar_para_posto(vinculo=self.v, posto_destino=self.londres.posto, data=date(2024, 3, 1),
+                                expediente="MM 10")
+        self.v.refresh_from_db()
+        self.assertIsNone(self.v.data_baixa)
+        self.assertIn("Item em trânsito para CG Londres desde 01/03/2024, conforme minimemo número MM 10",
+                      self.v.observacoes)
+        with self.assertRaises(ValidationError):  # valor é informado por quem recebe
+            s.receber(vinculo_origem=self.v, inventario_destino=self.londres, data=date(2024, 3, 20),
+                      expediente="MM 10", valor_inicial=None)
+        novo = s.receber(vinculo_origem=self.v, inventario_destino=self.londres, data=date(2024, 3, 20),
+                         expediente="MM 10", valor_inicial=Decimal("80"))
+        self.v.refresh_from_db()
+        t.refresh_from_db()
+        self.assertEqual((t.situacao, t.vinculo_destino), ("recebido", novo))
+        self.assertEqual(self.v.data_baixa, date(2024, 3, 20))
+        self.assertNotIn("em trânsito", self.v.observacoes)
+        self.assertIn("Bem transferido para CG Londres, conforme minimemo número MM 10.", self.v.observacoes)
+        self.assertIn("Bem transferido de E Seul, onde estava incorporado com o número de patrimônio 1",
+                      novo.observacoes)
+        self.assertEqual((novo.bem_id, novo.valor_inicial), (self.v.bem_id, Decimal("80")))
+
+    def test_cancelamento_restaura_observacoes_e_bloqueios(self):
+        t = s.enviar_para_posto(vinculo=self.v, posto_destino=self.londres.posto, data=date(2024, 3, 1),
+                                expediente="MM 10")
+        with self.assertRaises(ValidationError):
+            s.enviar_para_posto(vinculo=self.v, posto_destino=self.londres.posto, data=date(2024, 3, 2),
+                                expediente="MM 11")
+        res = Inventario.objects.create(posto=self.seul.posto, nome="Residência", moeda="USD")
+        with self.assertRaises(ValidationError):  # em trânsito para outro posto
+            s.receber(vinculo_origem=self.v, inventario_destino=res, data=date(2024, 3, 5), expediente="MM 12",
+                      valor_inicial=Decimal("100"))
+        s.cancelar_transito(transito=t, motivo="desistência")
+        self.v.refresh_from_db()
+        self.assertEqual(self.v.observacoes, "Cadeira da sala 2")
+        with self.assertRaises(ValidationError):  # mesmo posto: transferência direta
+            s.enviar_para_posto(vinculo=self.v, posto_destino=self.seul.posto, data=date(2024, 3, 2),
+                                expediente="MM 11")
+
+    def test_destino_puxa_sem_envio(self):
+        novo = s.receber(vinculo_origem=self.v, inventario_destino=self.londres, data=date(2024, 4, 1),
+                         expediente="MM 20", valor_inicial=Decimal("80"))
+        self.assertEqual(novo.forma_incorporacao, "transferencia")
+
+    def test_telas_e_permissoes(self):
+        from django.urls import reverse
+        self.client.force_login(self.op_seul)
+        r = self.client.post(reverse("enviar_para_posto", args=[self.v.pk]),
+                             {"posto_destino": self.londres.posto_id, "data": "2024-03-01", "expediente": "MM 10"})
+        self.assertRedirects(r, reverse("ficha", args=[self.v.pk]))
+        t = self.v.transitos.get()
+        self.assertContains(self.client.get(reverse("ficha", args=[self.v.pk])), "Em trânsito para")
+        self.assertEqual(self.client.get(reverse("receber_transito", args=[t.pk])).status_code, 403)
+        self.client.force_login(self.op_lon)
+        self.assertContains(self.client.get(reverse("posto", args=[self.londres.posto_id])), "Confirmar chegada")
+        r = self.client.post(reverse("receber_transito", args=[t.pk]),
+                             {"inventario": self.londres.pk, "data": "2024-03-20", "expediente": "MM 10",
+                              "valor_inicial": "80"})
+        t.refresh_from_db()
+        self.assertEqual(t.situacao, "recebido")
+        self.assertRedirects(r, reverse("ficha", args=[t.vinculo_destino_id]))

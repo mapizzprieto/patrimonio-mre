@@ -341,3 +341,91 @@ def eliminar_registro(*, vinculo, motivo, data):
         situacao = "vago"
     bem.delete()
     return situacao
+
+
+# ---------------------------------------------------------------- transferência entre postos (manual, 10.7)
+
+def _sem_anotacao(texto, anotacao):
+    linhas = [l for l in (texto or "").splitlines() if l.strip() != anotacao.strip()]
+    return "\n".join(linhas).strip()
+
+
+def _anotacao_transito(t):
+    return (f"Item em trânsito para {t.posto_destino} desde {t.data_envio:%d/%m/%Y}, "
+            f"conforme minimemo número {t.expediente}")
+
+
+@transaction.atomic
+def enviar_para_posto(*, vinculo, posto_destino, data, expediente, usuario=None):
+    """Origem informa o envio a outro posto. O bem continua ativo, com a anotação de trânsito."""
+    from .models import Transito
+    _exigir_expediente(expediente)
+    v = Vinculo.objects.select_for_update().select_related("numero__inventario__posto").get(pk=vinculo.pk)
+    if v.data_baixa:
+        raise ValidationError("O bem não está ativo.")
+    if v.numero.inventario.terceiros:
+        raise ValidationError("Bem de terceiros não é transferido entre postos.")
+    if posto_destino.pk == v.numero.inventario.posto_id:
+        raise ValidationError("Para outro inventário do mesmo posto, use a transferência direta (manual, 10.8).")
+    if v.transitos.filter(situacao=Transito.Situacao.EM_TRANSITO).exists():
+        raise ValidationError("O bem já está em trânsito.")
+    t = Transito.objects.create(vinculo=v, posto_destino=posto_destino, data_envio=data, expediente=expediente,
+                                observacoes_antes=v.observacoes, enviado_por=usuario)
+    v.observacoes = "\n".join(filter(None, [v.observacoes.strip(), _anotacao_transito(t)]))
+    v._change_reason = f"Em trânsito para {posto_destino}"
+    v.save()
+    return t
+
+
+@transaction.atomic
+def cancelar_transito(*, transito, usuario=None, motivo=""):
+    from django.utils import timezone
+    from .models import Transito
+    t = Transito.objects.select_for_update().get(pk=transito.pk)
+    if t.situacao != Transito.Situacao.EM_TRANSITO:
+        raise ValidationError("O trânsito já foi concluído ou cancelado.")
+    v = t.vinculo
+    v.observacoes = _sem_anotacao(v.observacoes, _anotacao_transito(t))
+    v._change_reason = f"Trânsito para {t.posto_destino} cancelado"
+    v.save()
+    t.situacao, t.concluido_em, t.concluido_por = Transito.Situacao.CANCELADO, timezone.now(), usuario
+    t.motivo_cancelamento = (motivo or "").strip()
+    t.save()
+    return t
+
+
+@transaction.atomic
+def receber(*, vinculo_origem, inventario_destino, data, expediente, valor_inicial, usuario=None, **campos):
+    """Incorpora no destino e baixa na origem (transferir), com as anotações do manual (10.7.3.3, 10.7.4.4,
+    10.8.1.5, 10.8.2.3). Conclui o trânsito aberto para o posto de destino, se houver. Sem trânsito aberto, o
+    destino "puxa" o bem diretamente."""
+    from django.utils import timezone
+    from .models import Transito
+    if valor_inicial is None:
+        raise ValidationError(f"Informe o valor inicial em {inventario_destino.moeda}.")
+    origem = Vinculo.objects.select_related("numero__inventario__posto").get(pk=vinculo_origem.pk)
+    oi = origem.numero.inventario
+    t = origem.transitos.filter(situacao=Transito.Situacao.EM_TRANSITO).first()
+    if t and t.posto_destino_id != inventario_destino.posto_id:
+        raise ValidationError(f"O bem está em trânsito para {t.posto_destino}. Cancele o trânsito antes.")
+    mesmo_posto = oi.posto_id == inventario_destino.posto_id
+    de = oi.nome if mesmo_posto else str(oi.posto)
+    para = inventario_destino.nome if mesmo_posto else str(inventario_destino.posto)
+    obs_destino = (f"Bem transferido {'da' if mesmo_posto else 'de'} {de}, onde estava incorporado com o número de "
+                   f"patrimônio {origem.numero.numero}, conforme minimemo número {expediente}.")
+    campos["observacoes"] = "\n".join(filter(None, [obs_destino, (campos.get("observacoes") or "").strip()]))
+    novo = transferir(vinculo_origem=origem, inventario_destino=inventario_destino, data=data,
+                      expediente=expediente, valor_inicial=valor_inicial, **campos)
+    origem.refresh_from_db()
+    texto = origem.observacoes
+    if t:
+        texto = _sem_anotacao(texto, _anotacao_transito(t))
+    origem.observacoes = "\n".join(filter(None, [texto, f"Bem transferido para {para}, conforme minimemo número "
+                                                        f"{expediente}."]))
+    origem._change_reason = "Transferência concluída"
+    origem.save()
+    if t:
+        t.situacao, t.concluido_em, t.concluido_por, t.vinculo_destino = (
+            Transito.Situacao.RECEBIDO, timezone.now(), usuario, novo)
+        t.save()
+    return novo

@@ -26,7 +26,7 @@ Todas as tabelas mantêm histórico de alterações (autor, data, valor anterior
 ## Funcionalidades
 
 - **Consulta e busca.** Todos os usuários consultam todos os postos, exceto a contabilidade dos não siafizados. A busca de bens abrange todos os inventários, desconsidera acentos e aceita expressões entre aspas.
-- **Movimentações** (`services.py`). Incorporação, individual ou em lote; transferência entre inventários; baixa, individual ou em lote; reincorporação; baixa parcial de conjuntos, com valor pro rata; registro de número vago. Cada movimentação registra o expediente de comunicação à CPAT.
+- **Movimentações** (`services.py`). Incorporação, individual ou em lote; transferência entre inventários do posto e entre postos (envio, trânsito e confirmação de chegada); baixa, individual ou em lote; reincorporação; baixa parcial de conjuntos, com valor pro rata; registro de número vago. Cada movimentação registra o expediente de comunicação à CPAT.
 - **Verificações** (`verificacao.py`).
   - Verificação parcial: cada leitura corrige de imediato local, estado, responsável e observações, com possibilidade de reversão.
   - Inventário físico: conferência integral por sala, com as sete listas previstas no manual, relatório em PDF para assinatura e aplicação dos resultados ao cadastro.
