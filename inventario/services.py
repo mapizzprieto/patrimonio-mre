@@ -51,13 +51,13 @@ def _atribuir_numero(inventario, bem, numero_vago=None):
 @transaction.atomic
 def incorporar(*, inventario, conta, data, expediente, forma, descricao, valor_inicial=None, estado="",
                localizacao="", responsavel="", observacoes="", data_incorporacao_original=None,
-               numero_vago=None, local=None):
+               numero_vago=None, local=None, conjunto=False):
     """Incorpora um bem novo (compra, doação, outra). Cria o bem, o número e o vínculo."""
     _exigir_expediente(expediente)
     if forma in (Forma.TRANSFERENCIA, Forma.REINCORPORACAO):
         raise ValidationError("Use transferir() ou reincorporar().")
     _exigir_conta(inventario, conta)
-    bem = _salvar(Bem(conta=conta, data_incorporacao_original=data_incorporacao_original))
+    bem = _salvar(Bem(conta=conta, data_incorporacao_original=data_incorporacao_original, conjunto=bool(conjunto)))
     numero = _atribuir_numero(inventario, bem, numero_vago)
     return _salvar(Vinculo(
         bem=bem, numero=numero, forma_incorporacao=forma, data_incorporacao=data,
@@ -71,7 +71,8 @@ CAMPOS_ITEM = {"descricao", "valor_inicial", "estado", "localizacao", "responsav
 
 
 @transaction.atomic
-def incorporar_lote(*, inventario, conta, data, expediente, forma, itens=None, quantidade=None, **comuns):
+def incorporar_lote(*, inventario, conta, data, expediente, forma, itens=None, quantidade=None, conjunto=False,
+                    **comuns):
     """Incorporação em lote (ex.: compra de 1.000 computadores) numa única transação.
 
     Os bens recebem números consecutivos a partir do próximo livre do inventário.
@@ -112,7 +113,8 @@ def incorporar_lote(*, inventario, conta, data, expediente, forma, itens=None, q
 
     _exigir_conta(inventario, conta)
     bens = bulk_create_with_history(
-        [Bem(conta=conta, data_incorporacao_original=d.get("data_incorporacao_original")) for d in dados], Bem
+        [Bem(conta=conta, data_incorporacao_original=d.get("data_incorporacao_original"), conjunto=bool(conjunto))
+         for d in dados], Bem
     )
     primeiro = inventario.proximo_numero()
     numeros = bulk_create_with_history(
@@ -258,6 +260,21 @@ def sugestao_baixa_parcial(descricao):
     return {"total": cab, "cabecalho": cab, "soma": _soma_pecas_listadas(descricao) if cab else None}
 
 
+def classificar_conjuntos(bens, conjunto, usuario=None):
+    """Registra a avaliação de bens ainda não avaliados (conjunto = None). Devolve quantos foram gravados."""
+    n = 0
+    for b in bens:
+        if b.conjunto is not None:
+            continue
+        b.conjunto = bool(conjunto)
+        b._change_reason = "Avaliado como conjunto de peças" if conjunto else "Avaliado como bem que não é conjunto"
+        if usuario is not None:
+            b._history_user = usuario
+        b.save()
+        n += 1
+    return n
+
+
 def descricao_apos_baixa(descricao, quantidade):
     """Atualiza o 'COM N PEÇAS' do cabeçalho; as quantidades de cada peça são corrigidas por quem registra."""
     import re
@@ -285,6 +302,8 @@ def baixa_parcial(*, vinculo, data, expediente, pecas, quantidade, total_pecas, 
     v = Vinculo.objects.select_for_update().select_related("numero").get(pk=vinculo.pk)
     if v.data_baixa:
         raise ValidationError("O bem já está baixado.")
+    if not v.bem.conjunto:
+        raise ValidationError("O bem não está marcado como conjunto de peças.")
     if data < v.data_incorporacao:
         raise ValidationError(f"A data é anterior à incorporação ({v.data_incorporacao:%d/%m/%Y}).")
     if not total_pecas or total_pecas < 2:

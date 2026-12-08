@@ -11,7 +11,17 @@
   <h2 style="margin-top:0"><span class="etq g-{{ p.gravidade }}">{{ p.rotulo_gravidade }}</span> {{ p.titulo }} <span class="mudo">({{ p.total }})</span></h2>
   <p>{{ p.explicacao }}</p>
   {% if p.acao %}<p><b>O que fazer:</b> {{ p.acao }}</p>{% endif %}
-  {% if p.vinculos is not None %}
+  {% if p.link == "conjuntos" %}
+    <form method="post">{% csrf_token %}
+    <div class="tabela rolagem"><table><tr>{% if pode_operar %}<th><input type="checkbox" onclick="this.closest('table').querySelectorAll('input[name=vinculo]').forEach(c=>c.checked=this.checked)" title="Selecionar todos"></th>{% endif %}<th class="num">Nº</th><th>Descrição</th></tr>
+    {% for v in p.exemplos %}<tr>{% if pode_operar %}<td><input type="checkbox" name="vinculo" value="{{ v.pk }}"></td>{% endif %}<td class="num"><a href="{% url 'ficha' v.pk %}">{{ v.numero.numero }}</a></td><td title="{{ v.descricao }}">{{ v.descricao|truncatechars:220 }}</td></tr>{% endfor %}
+    </table></div>
+    {% if pode_operar %}<div class="acoes" style="margin-top:.5rem">
+      <button class="btn" name="acao" value="conjunto_sim">Selecionados são conjuntos</button>
+      <button class="btn sec" name="acao" value="conjunto_nao">Selecionados não são conjuntos</button>
+    </div>{% endif %}
+    </form>
+  {% elif p.vinculos is not None %}
     <div class="tabela"><table><tr><th class="num">Nº</th><th>Descrição</th><th>Incorporação</th><th>Baixa</th></tr>
     {% for v in p.exemplos %}<tr><td class="num"><a href="{% url 'ficha' v.pk %}">{{ v.numero.numero }}</a></td><td>{{ v.descricao|truncatechars:80 }}</td><td>{{ v.data_incorporacao|date:"d/m/Y" }}</td><td>{{ v.data_baixa|date:"d/m/Y"|default:"—" }}</td></tr>{% endfor %}
     </table></div>

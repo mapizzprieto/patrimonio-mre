@@ -25,6 +25,7 @@
     {% if inv.usa_unidades %}<div class="campo-v"><div class="r">Unidade responsável</div><div class="v">{{ v.unidade.sigla|default:"—" }}</div></div>
     {% else %}<div class="campo-v"><div class="r">Responsável</div><div class="v">{{ v.responsavel|default:"—" }}</div></div>{% endif %}
     <div class="campo-v"><div class="r">Conta SIAFI</div><div class="v">{{ v.bem.conta }}</div></div>
+    <div class="campo-v"><div class="r">Conjunto de peças</div><div class="v">{% if v.bem.conjunto is None %}não avaliado{% elif v.bem.conjunto %}sim (admite baixa parcial){% else %}não{% endif %}</div></div>
     <div class="campo-v"><div class="r">Valor inicial</div><div class="v">{{ valor }}</div></div>
     <div class="campo-v"><div class="r">Incorporação</div><div class="v">{{ v.data_incorporacao|date:"d/m/Y" }}</div></div>
     <div class="campo-v"><div class="r">Estado</div><div class="v">{{ v.get_estado_display|default:"—" }}</div></div>

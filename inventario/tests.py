@@ -978,7 +978,7 @@ class BaixaParcialTests(Base):
         self.assertEqual(s.valor_pro_rata(Decimal("400.48"), 1, 605), Decimal("0.66"))
 
     def test_registra_reavaliacao_e_historico(self):
-        v = self.novo(descricao=self.DESC)
+        v = self.novo(descricao=self.DESC, conjunto=True)
         nova = s.descricao_apos_baixa(self.DESC, 1).replace("2 COLHERES", "1 COLHER")
         bp = s.baixa_parcial(vinculo=v, data=date(2024, 6, 1), expediente="MM 9", pecas="1 colher para peneirar açúcar",
                              quantidade=1, total_pecas=605, descricao_nova=nova)
@@ -989,13 +989,40 @@ class BaixaParcialTests(Base):
         self.assertIn("Baixa parcial", v.history.first().history_change_reason)
 
     def test_regras(self):
-        v = self.novo(descricao=self.DESC)
+        v = self.novo(descricao=self.DESC, conjunto=True)
         base = dict(vinculo=v, data=date(2024, 6, 1), expediente="MM 9", pecas="x", total_pecas=605)
         for kw in [dict(quantidade=605, descricao_nova="outra"), dict(quantidade=1, descricao_nova=self.DESC),
                    dict(quantidade=1, descricao_nova="outra", expediente=" "),
                    dict(quantidade=1, descricao_nova="outra", data=date(2023, 1, 1))]:
             with self.assertRaises(ValidationError):
                 s.baixa_parcial(**{**base, **kw})
+
+    def test_exige_marcacao_de_conjunto(self):
+        v = self.novo(descricao=self.DESC)
+        self.assertFalse(v.bem.conjunto)
+        with self.assertRaises(ValidationError):
+            s.baixa_parcial(vinculo=v, data=date(2024, 6, 1), expediente="MM 9", pecas="x", quantidade=1,
+                            total_pecas=605, descricao_nova="outra")
+
+    def test_avaliacao_de_candidatos_na_aba_problemas(self):
+        from django.contrib.auth.models import User
+        from django.urls import reverse
+        from .models import Bem, PerfilUsuario
+        from .problemas import candidatos_conjunto
+        op = User.objects.create_user("op", password="x")
+        PerfilUsuario.objects.create(usuario=op, tipo="operador").postos.set([self.seul.posto])
+        self.client.force_login(op)
+        a, b, c = self.novo(descricao="SERVIÇO DE CHÁ"), self.novo(descricao="CONJUNTO DE SOFÁ"), self.novo(descricao="MESA")
+        Bem.objects.filter(pk__in=[a.bem_id, b.bem_id, c.bem_id]).update(conjunto=None)  # como vindos das planilhas
+        self.assertEqual(set(candidatos_conjunto(self.seul)), {a, b})
+        url = reverse("problemas", args=[self.seul.pk])
+        self.assertContains(self.client.get(url), "Possíveis conjuntos de peças")
+        self.client.post(url, {"acao": "conjunto_sim", "vinculo": [a.pk]})
+        self.client.post(url, {"acao": "conjunto_nao", "vinculo": [b.pk, c.pk]})
+        self.assertEqual([Bem.objects.get(pk=x.bem_id).conjunto for x in (a, b, c)], [True, False, None])
+        self.assertFalse(candidatos_conjunto(self.seul).exists())
+        self.assertContains(self.client.get(reverse("ficha", args=[a.pk])), "Baixa parcial")
+        self.assertNotContains(self.client.get(reverse("ficha", args=[b.pk])), ">Baixa parcial<")
 
     def test_tela_confere_e_confirma(self):
         from django.contrib.auth.models import User
@@ -1004,7 +1031,7 @@ class BaixaParcialTests(Base):
         op = User.objects.create_user("op", password="x")
         PerfilUsuario.objects.create(usuario=op, tipo="operador").postos.set([self.seul.posto])
         self.client.force_login(op)
-        v = self.novo(descricao=self.DESC)
+        v = self.novo(descricao=self.DESC, conjunto=True)
         url = reverse("baixa_parcial", args=[v.pk])
         self.assertContains(self.client.get(url), 'value="605"')
         dados = {"data": "2024-06-01", "expediente": "MM 9", "pecas": "1 colher", "quantidade": "1", "total_pecas": "605",
@@ -1120,7 +1147,7 @@ class ContabilidadeTests(Base):
                          {"transferência entre inventários (entrada)", "transferência entre inventários (saída)"})
 
     def test_baixa_parcial_e_reavaliacao(self):
-        v = self.novo(descricao="JOGO, COM 100 PEÇAS")
+        v = self.novo(descricao="JOGO, COM 100 PEÇAS", conjunto=True)
         s.baixa_parcial(vinculo=v, data=date(2024, 3, 15), expediente="MM 3", pecas="50 peças", quantidade=50,
                         total_pecas=100, descricao_nova="JOGO, COM 50 PEÇAS")
         fev, mar = self._rel(2024, 2), self._rel(2024, 3)

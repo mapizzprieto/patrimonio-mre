@@ -252,9 +252,7 @@ def ficha(request, pk):
         "situacao": v.situacao(), "valor": moeda(v.valor_inicial, v.numero.inventario.moeda),
         "pode_operar": pode_operar(request.user, v.numero.inventario.posto),
         "pode_baixar": v.data_baixa is None,
-        # provisório: conjuntos reconhecidos pelo cabeçalho "COM N PEÇAS" ou com baixa parcial anterior
-        "pode_baixa_parcial": v.data_baixa is None and (s.sugestao_baixa_parcial(v.descricao)["total"] is not None
-                                                        or v.baixas_parciais.exists()),
+        "pode_baixa_parcial": v.data_baixa is None and v.bem.conjunto is True,
         "rotulo_envio": rotulo_envio(v.numero.inventario),
         "transito": v.transitos.filter(situacao=Transito.Situacao.EM_TRANSITO).select_related("posto_destino").first(),
         "baixas_parciais": v.baixas_parciais.select_related("registrado_por"),
@@ -277,7 +275,7 @@ def incorporar(request, pk):
                              forma=c["forma"], descricao=c["descricao"], valor_inicial=c["valor_inicial"],
                              estado=c["estado"], local=c["local"], responsavel=c["responsavel"],
                              observacoes=c["observacoes"], data_incorporacao_original=c["data_incorporacao_original"],
-                             numero_vago=c["numero_vago"])
+                             numero_vago=c["numero_vago"], conjunto=c["conjunto"])
         except ValidationError as e:
             _erros(form, e)
         else:
@@ -308,7 +306,7 @@ def incorporar_lote(request, pk):
                  else {"itens": [{"descricao": l} for l in c["linhas"]]})
         try:
             lote = s.incorporar_lote(inventario=inv, conta=c["conta"], data=c["data"], expediente=c["expediente"],
-                                     forma=c["forma"], **itens, **comuns)
+                                     forma=c["forma"], conjunto=c["conjunto"], **itens, **comuns)
         except ValidationError as e:
             _erros(form, e)
         else:
@@ -479,6 +477,9 @@ def baixa_parcial(request, pk):
     v = _vinculo(request, pk)
     if v.data_baixa:
         messages.error(request, "O bem já está baixado.")
+        return redirect("ficha", v.pk)
+    if not v.bem.conjunto:
+        messages.error(request, "O bem não está marcado como conjunto de peças.")
         return redirect("ficha", v.pk)
     sug = s.sugestao_baixa_parcial(v.descricao)
     form = f.BaixaParcialForm(request.POST or None,
@@ -703,9 +704,22 @@ def problemas(request, pk):
         else:
             messages.success(request, f"{len(novos)} número(s) registrado(s) como vago(s).")
         return redirect("problemas", inv.pk)
+    if request.method == "POST" and request.POST.get("acao") in ("conjunto_sim", "conjunto_nao"):
+        exigir_operacao(request.user, inv.posto)
+        ids = [i for i in request.POST.getlist("vinculo") if i.isdigit()]
+        bens = [v.bem for v in pb.candidatos_conjunto(inv).filter(pk__in=ids).select_related("bem")]
+        sim = request.POST["acao"] == "conjunto_sim"
+        n = s.classificar_conjuntos(bens, sim, usuario=request.user)
+        if n:
+            messages.success(request, f"{n} bem(ns) avaliado(s) como {'conjunto' if sim else 'não conjunto'}.")
+        else:
+            messages.error(request, "Nenhum bem selecionado.")
+        return redirect(reverse("problemas", args=[inv.pk]) + "#conjuntos_a_avaliar")
     lista = pb.listar(inv)
     for p in lista:
-        if p.vinculos is not None:
+        if p.link == "conjuntos":  # lista completa, para avaliar de uma vez
+            p.exemplos = list(p.vinculos.select_related("numero").order_by("numero__numero"))
+        elif p.vinculos is not None:
             p.exemplos = list(p.vinculos.select_related("numero").order_by("-numero__numero")[:8])
     return render(request, "inventario/problemas.html", {"inv": inv, "problemas": lista, "pode_operar": operar})
 

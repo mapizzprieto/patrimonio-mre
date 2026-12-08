@@ -207,6 +207,9 @@ class Bem(models.Model):
         help_text="Data da primeira incorporação em inventário do MRE, quando ela é anterior aos vínculos registrados "
         "no sistema (coluna I da planilha). Deixe vazio se o primeiro vínculo registrado é a primeira incorporação.",
     )
+    conjunto = models.BooleanField(
+        "conjunto de peças (admite baixa parcial)", null=True, blank=True,
+        help_text="Marcado na incorporação. Vazio = ainda não avaliado (bens vindos das planilhas).")
     history = HistoricalRecords()
 
     class Meta:

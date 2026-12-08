@@ -66,6 +66,17 @@ def _ativos(inv):
     return _base(inv).filter(data_incorporacao__lte=hoje).filter(Q(data_baixa__isnull=True) | Q(data_baixa__gt=hoje))
 
 
+# termos que costumam indicar conjunto de peças; a lista é só para revisão, nada é marcado automaticamente
+TERMOS_CONJUNTO = ["faqueiro", "baixela", "talheres", "servico de", "jogo de", "conjunto", "pecas",
+                   "aparelho de jantar", "aparelho de cha", "aparelho de cafe", "aparelho de cristal"]
+
+
+def candidatos_conjunto(inv):
+    from functools import reduce
+    termos = reduce(lambda a, b: a | b, [Q(descricao__semacento=t) for t in TERMOS_CONJUNTO])
+    return _ativos(inv).filter(bem__conjunto__isnull=True).filter(termos)
+
+
 def consultas(inv):
     """{chave: (queryset de vínculos)} — usado também pelo filtro ?problema= da lista do inventário."""
     numeros = list(inv.numeros.values_list("numero", flat=True))
@@ -88,6 +99,7 @@ def consultas(inv):
         "transferencias_nao_ligadas": _base(inv).filter(
             forma_incorporacao=Vinculo.Forma.NAO_INFORMADA, observacoes__icontains="transferi"),
         "sem_expediente_antigo": _base(inv).filter(expediente_incorporacao="", data_incorporacao__year__lt=ano_recente),
+        "conjuntos_a_avaliar": candidatos_conjunto(inv),
         **({
             "nao_localizados": _ativos(inv).filter(nao_localizado_desde__isnull=False),
             "sem_unidade": _ativos(inv).filter(unidade__isnull=True),
@@ -185,6 +197,12 @@ def listar(inv):
         "registro no outro inventário. A trajetória do bem fica incompleta.",
         "Por ora, informativo; a ligação entre registros de inventários diferentes será uma ferramenta própria.",
         vinculos=q["transferencias_nao_ligadas"])
+    add("conjuntos_a_avaliar", "Possíveis conjuntos de peças a avaliar", INFO,
+        "Bens vindos das planilhas cuja descrição sugere um conjunto (faqueiro, serviço de, jogo de, peças...). "
+        "Só os bens marcados como conjunto admitem baixa parcial. Nada é marcado automaticamente.",
+        "Selecionar os bens e indicar se são ou não conjuntos; os avaliados saem da lista. A CPAT pode alterar a "
+        "avaliação depois, na ficha do bem → Editar.",
+        vinculos=q["conjuntos_a_avaliar"], link="conjuntos")
     add("sem_expediente_antigo", f"Incorporações sem expediente antes de {ano_recente}", INFO,
         "Registros antigos sem expediente — em geral informação perdida ao longo do tempo.", "",
         vinculos=q["sem_expediente_antigo"])

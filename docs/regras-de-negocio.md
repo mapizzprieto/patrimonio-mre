@@ -32,6 +32,8 @@ Regras definidas com a área de patrimônio durante o desenvolvimento do protót
 ## Baixa parcial (`services.py`)
 
 - Conjuntos (faqueiros, aparelhos de jantar, cristais) são registrados como item único, com as peças discriminadas na descrição. A perda de peças é registrada por baixa parcial, com correção da descrição e do valor.
+- Só admitem baixa parcial os bens marcados como conjunto de peças. A marcação é feita pelo operador na incorporação; depois, apenas a CPAT a altera (ficha do bem → Editar).
+- Bens importados das planilhas: marcados automaticamente apenas quando a descrição contém "COM N PEÇAS" ou quando já houve baixa parcial; os demais ficam "não avaliados". Os não avaliados cuja descrição sugere conjunto (faqueiro, serviço de, jogo de, peças etc.) aparecem na aba Problemas, onde o operador ou a CPAT os avalia.
 - Valor baixado pro rata: todas as peças têm o mesmo valor (valor ÷ total de peças × peças baixadas), conforme o manual.
 - Contabilmente, trata-se de reavaliação, não de baixa.
 

@@ -89,7 +89,10 @@ class IncorporarForm(_Comuns):
         Numero.objects.none(), required=False, label="Usar número vago",
         help_text="Vazio = próximo número livre. Se usar um número vago, lembre-se de mencioná-lo no expediente "
         "de incorporação.")
-    field_order = ["conta", "forma", "descricao", "data", "expediente", "valor_inicial", "estado"]
+    conjunto = forms.BooleanField(
+        label="Conjunto de peças (admite baixa parcial)", required=False,
+        help_text="Ex.: faqueiro, aparelho de jantar, jogo de copos. Permite baixar depois parte das peças.")
+    field_order = ["conta", "forma", "descricao", "conjunto", "data", "expediente", "valor_inicial", "estado"]
 
     def __init__(self, *args, inventario, **kw):
         super().__init__(*args, inventario=inventario, **kw)
@@ -109,8 +112,11 @@ class LoteForm(_Comuns):
     descricoes = forms.CharField(
         label="Uma descrição por linha", required=False, widget=forms.Textarea(attrs={"rows": 8}),
         help_text="Cada linha vira um bem (ex.: com nº de série). Linhas vazias são ignoradas.")
+    conjunto = forms.BooleanField(
+        label="Conjunto de peças (admite baixa parcial)", required=False,
+        help_text="Ex.: faqueiro, aparelho de jantar, jogo de copos. Permite baixar depois parte das peças.")
     field_order = ["conta", "forma", "data", "expediente", "valor_inicial", "estado", "quantidade",
-                   "descricao", "descricoes"]
+                   "descricao", "descricoes", "conjunto"]
 
     def clean(self):
         c = super().clean()
@@ -196,11 +202,21 @@ class VagoForm(forms.Form):
     observacao = forms.CharField(label="Como o número ficou vago", widget=forms.Textarea(attrs={"rows": 2}))
 
 
+class _SimNaoAvaliado(forms.NullBooleanSelect):
+    def __init__(self, attrs=None):
+        super().__init__(attrs)
+        self.choices = [("unknown", "Não avaliado"), ("true", "Sim"), ("false", "Não")]
+
+
 class VinculoEditForm(forms.ModelForm):
     """Edição/correção de um vínculo. Campos estruturais (bem, número, forma, origem) nunca aparecem."""
 
     conta = forms.ModelChoiceField(Conta.objects.all(), required=False,
                                    help_text="Só a CPAT altera a conta do bem.")
+    conjunto = forms.NullBooleanField(
+        label="Conjunto de peças (admite baixa parcial)", required=False,
+        widget=_SimNaoAvaliado(),
+        help_text="Só a CPAT altera depois da incorporação.")
 
     class Meta:
         model = Vinculo
@@ -230,8 +246,9 @@ class VinculoEditForm(forms.ModelForm):
         if pode_alterar_conta:
             self.fields["conta"].initial = v.bem.conta_id
             self.fields["conta"].required = not v.numero.inventario.terceiros
+            self.fields["conjunto"].initial = v.bem.conjunto
         else:
-            del self.fields["conta"]
+            del self.fields["conta"], self.fields["conjunto"]
         if v.forma_incorporacao == Vinculo.Forma.TRANSFERENCIA:
             del self.fields["data_incorporacao"], self.fields["expediente_incorporacao"]
         if v.data_baixa is None or hasattr(v, "vinculo_seguinte"):
@@ -247,8 +264,14 @@ class VinculoEditForm(forms.ModelForm):
         if v.local_id != self._local_antes:
             v.nao_localizado_desde, v.nao_localizado_relatorio = None, None
         v = super().save(commit)
+        bem_mudou = False
         if "conta" in self.cleaned_data and self.cleaned_data["conta"] != v.bem.conta:
             v.bem.conta = self.cleaned_data["conta"]
+            bem_mudou = True
+        if "conjunto" in self.cleaned_data and self.cleaned_data["conjunto"] != v.bem.conjunto:
+            v.bem.conjunto = self.cleaned_data["conjunto"]
+            bem_mudou = True
+        if bem_mudou:
             v.bem.save()
         return v
 
