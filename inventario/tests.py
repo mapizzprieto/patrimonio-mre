@@ -1498,3 +1498,11 @@ class ImportacaoWebTests(Base):
         self.assertEqual(self.client.get(reverse("incorporar", args=[inv.pk])).status_code, 200)
         with self.assertRaises(ValidationError):
             s.apagar_inventario_provisorio(inv)
+
+
+class DataTextoTests(TestCase):
+    def test_ano_de_dois_digitos_nunca_futuro(self):
+        from .importacao.planilha import _data_texto
+        self.assertEqual(_data_texto("25-ago-26"), date(2026, 8, 25))
+        self.assertEqual(_data_texto("10-mai-85"), date(1985, 5, 10))
+        self.assertEqual(_data_texto("10-mai-1985"), date(1985, 5, 10))
