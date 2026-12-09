@@ -3,7 +3,7 @@ dentro de uma transação, para que as regras valham juntas ou nenhuma seja grav
 from django.core.exceptions import ValidationError
 from django.db import transaction
 
-from .models import Bem, Inventario, Numero, Vinculo
+from .models import Bem, Inventario, Numero, Transito, Vinculo
 
 Forma = Vinculo.Forma
 Motivo = Vinculo.Motivo
@@ -181,6 +181,14 @@ def reincorporar(*, vinculo_baixado, data, expediente, observacoes=""):
     ))
 
 
+MSG_EM_TRANSITO = ("O bem está em trânsito para outro posto. A baixa só é possível depois de concluída a "
+                   "transferência (no destino) ou cancelado o trânsito (na origem).")
+
+
+def _em_transito(vinculo):
+    return Transito.objects.filter(vinculo=vinculo, situacao=Transito.Situacao.EM_TRANSITO).exists()
+
+
 @transaction.atomic
 def baixar(*, vinculo, data, expediente, motivo=Motivo.NAO_CLASSIFICADO, observacoes=None):
     _exigir_expediente(expediente)
@@ -189,6 +197,8 @@ def baixar(*, vinculo, data, expediente, motivo=Motivo.NAO_CLASSIFICADO, observa
     v = Vinculo.objects.select_for_update().get(pk=vinculo.pk)
     if v.data_baixa:
         raise ValidationError("O vínculo já está baixado.")
+    if _em_transito(v):
+        raise ValidationError(MSG_EM_TRANSITO)
     v.data_baixa, v.expediente_baixa, v.motivo_baixa = data, expediente, motivo
     if observacoes is not None:
         v.observacoes = observacoes
@@ -219,6 +229,9 @@ def baixar_lote(*, vinculos, data, expediente, motivo=Motivo.NAO_CLASSIFICADO, o
     erros = [f"nº {v.numero.numero}: já baixado em {v.data_baixa:%d/%m/%Y}" for v in lote if v.data_baixa]
     erros += [f"nº {v.numero.numero}: incorporado em {v.data_incorporacao:%d/%m/%Y}, depois da baixa"
               for v in lote if v.data_incorporacao > data]
+    em_transito = set(Transito.objects.filter(vinculo__in=lote, situacao=Transito.Situacao.EM_TRANSITO)
+                      .values_list("vinculo_id", flat=True))
+    erros += [f"nº {v.numero.numero}: em trânsito para outro posto" for v in lote if v.pk in em_transito]
     if erros:
         raise ValidationError(erros[:20] + ([f"... e mais {len(erros) - 20}"] if len(erros) > 20 else []))
     for v in lote:

@@ -117,14 +117,16 @@ MESES = {"jan": 1, "fev": 2, "mar": 3, "abr": 4, "mai": 5, "jun": 6, "jul": 7, "
 
 
 def _data_texto(v):
-    """Data digitada como texto no formato do Excel em português: '25-ago-26' → 25/08/2026."""
+    """Data digitada como texto no formato do Excel em português: '25-ago-26' → 25/08/2026.
+    Ano de dois dígitos: século XXI, salvo se resultar em ano futuro ('10-mai-85' → 1985)."""
     if not isinstance(v, str):
         return None
     partes = v.strip().lower().split("-")
     if len(partes) != 3 or partes[1] not in MESES or not (partes[0].isdigit() and partes[2].isdigit()):
         return None
     ano = int(partes[2])
-    ano += 2000 if ano < 100 else 0
+    if ano < 100:
+        ano += 2000 if 2000 + ano <= date.today().year else 1900
     try:
         return date(ano, MESES[partes[1]], int(partes[0]))
     except ValueError:

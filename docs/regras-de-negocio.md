@@ -25,6 +25,7 @@ Regras definidas pela CPAT durante o desenvolvimento do protótipo. "Manual" des
   - envio: a origem indica o posto de destino, a data e o expediente de referência; o bem permanece ativo na origem, com a anotação "Item em trânsito para {posto} desde {data}, conforme expediente {nº}";
   - chegada: o posto de destino escolhe o inventário, informa a data de chegada e o valor inicial na sua moeda (não há conversão automática) e confirma; o sistema incorpora no destino, baixa na origem e registra as anotações dos itens 10.7.3.3 e 10.7.4.4;
   - origem e destino podem cancelar o trânsito, com retirada da anotação;
+  - bem em trânsito não pode ser baixado: a baixa depende da conclusão da transferência (no destino) ou do cancelamento do trânsito (na origem);
   - sem envio registrado, o destino pode receber diretamente o bem ativo de outro inventário.
 - Em todas as transferências, a data de aquisição é preservada.
 - Reincorporação: novo vínculo no mesmo número e no mesmo bem.
@@ -88,6 +89,7 @@ Regras definidas pela CPAT durante o desenvolvimento do protótipo. "Manual" des
 - Linhas com conta "indefinido" ou "rel. carga" não são importadas e constam do relatório de ocorrências.
 - Números repetidos: importa-se apenas a primeira ocorrência.
 - Inconsistências não impeditivas (baixa sem expediente, datas incoerentes) são importadas como estão e constam do relatório. Estado fora da lista é importado em branco.
+- Datas digitadas como texto com ano de dois dígitos ("25-ago-26"): século XXI, salvo se o resultado for ano futuro, caso em que se adota o século XX ("10-mai-85" → 1985).
 - Correções de texto: remoção de "_x000D_" (quebra de linha gravada como texto) e restauração de acentos substituídos por letras gregas em planilhas salvas em sistema configurado em grego.
 - Importação pelo sistema: exclusiva da CPAT, um inventário por planilha. O sistema simula a importação, sem gravar, e apresenta o resumo e as ocorrências; a gravação depende de confirmação. A planilha enviada não é guardada; o resumo e as ocorrências ficam registrados junto do inventário.
 - Inventário importado fica provisório: nenhuma operação é admitida, inclusive pela CPAT. Enquanto provisório, a CPAT pode apagá-lo, com todos os registros da importação, para nova importação. A CPAT o libera manualmente; liberado, não pode mais ser apagado.

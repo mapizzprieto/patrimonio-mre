@@ -1322,6 +1322,21 @@ class TransitoTests(Base):
                       novo.observacoes)
         self.assertEqual((novo.bem_id, novo.valor_inicial), (self.v.bem_id, Decimal("80")))
 
+    def test_bem_em_transito_nao_pode_ser_baixado(self):
+        t = s.enviar_para_posto(vinculo=self.v, posto_destino=self.londres.posto, data=date(2024, 3, 1),
+                                expediente="MM 10")
+        outro = self.novo()
+        with self.assertRaises(ValidationError):
+            s.baixar(vinculo=self.v, data=date(2024, 3, 5), expediente="MM 12")
+        with self.assertRaises(ValidationError):
+            s.baixar_lote(vinculos=[self.v, outro], data=date(2024, 3, 5), expediente="MM 12")
+        outro.refresh_from_db()
+        self.assertIsNone(outro.data_baixa)  # lote: nada é gravado
+        s.cancelar_transito(transito=t, motivo="desistência")
+        s.baixar(vinculo=self.v, data=date(2024, 3, 7), expediente="MM 12")
+        self.v.refresh_from_db()
+        self.assertEqual(self.v.data_baixa, date(2024, 3, 7))
+
     def test_cancelamento_restaura_observacoes_e_bloqueios(self):
         t = s.enviar_para_posto(vinculo=self.v, posto_destino=self.londres.posto, data=date(2024, 3, 1),
                                 expediente="MM 10")
