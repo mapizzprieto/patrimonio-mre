@@ -7,6 +7,7 @@ from . import views_verificacao as vv
 from . import views_acesso as va
 from . import views_unidades as vu
 from . import views_campanha as vc
+from . import views_importacao as vi
 
 urlpatterns = [
     path("manual/", v.manual, name="manual"),
@@ -20,6 +21,10 @@ urlpatterns = [
     path("solicitar-acesso/", va.solicitar_acesso, name="solicitar_acesso"),
     path("solicitacoes/", va.solicitacoes, name="solicitacoes"),
     path("solicitacoes/<int:pk>/decidir/", va.decidir, name="decidir_solicitacao"),
+    path("importar-planilha/", vi.importar_planilha, name="importar_planilha"),
+    path("inventario/<int:pk>/importacao/", vi.relatorio_importacao, name="relatorio_importacao"),
+    path("inventario/<int:pk>/liberar/", vi.liberar_inventario, name="liberar_inventario"),
+    path("inventario/<int:pk>/apagar/", vi.apagar_inventario, name="apagar_inventario"),
     path("posto/<int:pk>/", v.posto, name="posto"),
     path("inventario/<int:pk>/", v.inventario, name="inventario"),
     path("inventario/<int:pk>/incorporar/", v.incorporar, name="incorporar"),

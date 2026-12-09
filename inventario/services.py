@@ -3,7 +3,7 @@ dentro de uma transação, para que as regras valham juntas ou nenhuma seja grav
 from django.core.exceptions import ValidationError
 from django.db import transaction
 
-from .models import Bem, Numero, Vinculo
+from .models import Bem, Inventario, Numero, Vinculo
 
 Forma = Vinculo.Forma
 Motivo = Vinculo.Motivo
@@ -141,6 +141,8 @@ def transferir(*, vinculo_origem, inventario_destino, data, expediente, valor_in
         raise ValidationError("O bem não está ativo no inventário de origem.")
     if origem.numero.inventario_id == inventario_destino.pk:
         raise ValidationError("Origem e destino são o mesmo inventário.")
+    if origem.numero.inventario.provisorio or inventario_destino.provisorio:
+        raise ValidationError("Inventário provisório não admite transferências até a liberação pela CPAT.")
     if origem.numero.inventario.terceiros != inventario_destino.terceiros:
         raise ValidationError("Bem de terceiros não se transfere para o patrimônio (nem o contrário): "
                               "baixe de um lado e incorpore do outro, com o valor de mercado (Manual de Patrimônio e Inventário, versão 2022, item 6.7).")
@@ -416,6 +418,8 @@ def cancelar_transito(*, transito, usuario=None, motivo=""):
 
 @transaction.atomic
 def receber(*, vinculo_origem, inventario_destino, data, expediente, valor_inicial, usuario=None, **campos):
+    if inventario_destino.provisorio:
+        raise ValidationError("Inventário provisório não recebe bens até a liberação pela CPAT.")
     """Incorpora no destino e baixa na origem (transferir), com as anotações do manual (10.7.3.3, 10.7.4.4,
     10.8.1.5, 10.8.2.3). Conclui o trânsito aberto para o posto de destino, se houver. Sem trânsito aberto, o
     destino "puxa" o bem diretamente."""
@@ -449,3 +453,44 @@ def receber(*, vinculo_origem, inventario_destino, data, expediente, valor_inici
             Transito.Situacao.RECEBIDO, timezone.now(), usuario, novo)
         t.save()
     return novo
+
+
+# ---------------------------------------------------------------- inventário provisório (importação)
+
+@transaction.atomic
+def liberar_inventario(inventario, usuario=None):
+    """Encerra a condição de provisório: o inventário passa a admitir operações e deixa de poder ser apagado."""
+    inv = Inventario.objects.select_for_update().get(pk=inventario.pk)
+    if not inv.provisorio:
+        raise ValidationError("O inventário já está liberado.")
+    inv.provisorio = False
+    inv._change_reason = "Inventário liberado pela CPAT"
+    if usuario is not None:
+        inv._history_user = usuario
+    inv.save()
+    return inv
+
+
+@transaction.atomic
+def apagar_inventario_provisorio(inventario):
+    """Apaga um inventário provisório com todos os registros criados pela importação.
+    O histórico de alterações registra as exclusões. O posto e as contas criadas permanecem."""
+    from .models import Leitura, Local
+    inv = Inventario.objects.select_for_update().get(pk=inventario.pk)
+    if not inv.provisorio:
+        raise ValidationError("Só inventários provisórios podem ser apagados.")
+    vinculos = Vinculo.objects.filter(numero__inventario=inv)
+    bens = Bem.objects.filter(vinculos__numero__inventario=inv).distinct()
+    if Vinculo.objects.filter(bem__in=bens).exclude(numero__inventario=inv).exists():
+        raise ValidationError("Há bens deste inventário com registro em outro inventário. Exclusão cancelada.")
+    if inv.verificacoes.exists() or Leitura.objects.filter(inventario_etiqueta=inv).exists():
+        raise ValidationError("O inventário tem verificações registradas. Exclusão cancelada.")
+    ids_bens = list(bens.values_list("pk", flat=True))
+    vinculos.delete()  # o histórico registra cada exclusão (sinal post_delete)
+    inv.numeros.all().delete()
+    Bem.objects.filter(pk__in=ids_bens).delete()
+    Local.objects.filter(inventario=inv).delete()
+    inv.unidades.all().delete()
+    nome = str(inv)
+    inv.delete()
+    return nome

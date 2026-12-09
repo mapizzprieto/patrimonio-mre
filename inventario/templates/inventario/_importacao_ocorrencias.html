@@ -1,0 +1,9 @@
+{% if grupos %}<div class="tabela"><table><tr><th>Ocorrência</th><th class="num">Qtd</th><th>Linha importada?</th></tr>
+{% for g in grupos %}<tr><td>{{ g.categoria }}</td><td class="num">{{ g.qtd }}</td><td>{{ g.importado }}</td></tr>{% endfor %}
+</table></div>
+{% for g in grupos %}<details class="cartao"><summary><b>{{ g.categoria }}</b> <span class="mudo">({{ g.qtd }})</span></summary>
+<div class="tabela rolagem"><table><tr><th class="num">Nº</th><th>Descrição</th><th>Detalhe</th></tr>
+{% for o in g.itens %}<tr><td class="num">{{ o.numero|default_if_none:"" }}</td><td>{{ o.descricao }}</td><td>{{ o.detalhe }}</td></tr>{% endfor %}
+{% if g.excedente %}<tr><td></td><td colspan="2" class="mudo">… mais {{ g.excedente }}{% if csv_url %} (ver <a href="{{ csv_url }}">planilha de ocorrências</a>){% endif %}</td></tr>{% endif %}
+</table></div></details>{% endfor %}
+{% else %}<p class="mudo">Nenhuma ocorrência.</p>{% endif %}

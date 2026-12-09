@@ -1,0 +1,17 @@
+{% extends "inventario/base.html" %}{% block titulo %}Importação · {{ inv }}{% endblock %}
+{% block conteudo %}
+{% include "inventario/_trilha.html" with extra="Importação" %}
+<h1>Importação da planilha <span class="mudo">· {{ inv }}</span></h1>
+<div class="cartao"><dl class="dados">
+  <dt>Arquivo</dt><dd>{{ imp.arquivo }}</dd>
+  <dt>Data</dt><dd>{{ imp.data|date:"d/m/Y H:i" }}{% if imp.usuario %} · {{ imp.usuario.get_full_name|default:imp.usuario.username }}{% endif %}</dd>
+  <dt>Situação</dt><dd>{% if inv.provisorio %}provisório{% else %}liberado{% endif %}</dd>
+  <dt>Linhas lidas</dt><dd>{{ imp.linhas_lidas }}</dd>
+  <dt>Bens</dt><dd>{{ imp.bens_importados }}</dd>
+  <dt>Números vagos</dt><dd>{{ imp.vagos_importados }}</dd>
+  <dt>Contas criadas</dt><dd>{{ imp.contas_criadas }}</dd>
+</dl>
+<p><a class="btn sec peq" href="?formato=csv">Baixar ocorrências (CSV)</a></p></div>
+<h2>Ocorrências</h2>
+{% url 'relatorio_importacao' inv.pk as base_url %}{% with csv_url=base_url|add:"?formato=csv" %}{% include "inventario/_importacao_ocorrencias.html" %}{% endwith %}
+{% endblock %}

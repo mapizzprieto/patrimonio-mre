@@ -160,6 +160,9 @@ def importar_contas(wb, resultado):
         )
         if criada:
             resultado.contas_criadas += 1
+            resultado.add("Conta nova, com parâmetros de depreciação padrão", None,
+                          f"conta {codigo} '{desc}': criada com valor residual de {conta.valor_residual:.0%} e vida "
+                          f"útil de {conta.vida_util_meses} meses. Conferir na administração (Contas).", True)
         elif conta.grupo_antigo != grupo or conta.descricao != desc:
             resultado.add("Configurações divergentes da tabela de contas", None,
                           f"conta {codigo}: planilha grupo={grupo} '{desc}'; tabela grupo={conta.grupo_antigo} "
@@ -214,7 +217,7 @@ def _faixas(numeros):
 
 
 @transaction.atomic
-def importar(caminho, posto_nome, inventario_nome, moeda=None, exige_chancelaria=True):
+def importar(caminho, posto_nome, inventario_nome, moeda=None, exige_chancelaria=True, provisorio=False):
     res = Resultado(arquivo=str(caminho), posto=posto_nome, inventario=inventario_nome)
     wb = openpyxl.load_workbook(caminho, data_only=True, read_only=True)
 
@@ -231,11 +234,15 @@ def importar(caminho, posto_nome, inventario_nome, moeda=None, exige_chancelaria
 
     posto, _ = Posto.objects.get_or_create(nome=posto_nome, defaults={"exige_chancelaria": exige_chancelaria})
     inventario_nome = Inventario.nome_padrao(inventario_nome)
-    inventario, criado = Inventario.objects.get_or_create(posto=posto, nome=inventario_nome, defaults={"moeda": moeda})
+    inventario, criado = Inventario.objects.get_or_create(posto=posto, nome=inventario_nome,
+                                                          defaults={"moeda": moeda, "provisorio": provisorio})
     if not criado and inventario.numeros.exists():
         raise ErroImportacao(f"O inventário {inventario} já tem números registrados. Importação cancelada.")
     if inventario.moeda != moeda:
         raise ErroImportacao(f"Inventário existente em {inventario.moeda}, planilha em {moeda}.")
+    if provisorio and not inventario.provisorio:  # inventário vazio já cadastrado
+        inventario.provisorio = True
+        inventario.save()
 
     linhas = ler_linhas(wb)
     res.linhas_lidas = len(linhas)
@@ -393,3 +400,30 @@ def relatorio_markdown(res):
         if len(ocs) > 200:
             out.append(f"| | | … mais {len(ocs) - 200} (ver CSV) |")
     return "\n".join(out) + "\n"
+
+
+class _Desfazer(Exception):
+    def __init__(self, resultado):
+        self.resultado = resultado
+
+
+def simular(*args, **kwargs):
+    """Executa a importação e desfaz tudo ao final. Devolve o Resultado, como se tivesse sido gravada."""
+    try:
+        with transaction.atomic():
+            raise _Desfazer(importar(*args, **kwargs))
+    except _Desfazer as d:
+        return d.resultado
+
+
+def registrar(res, arquivo, usuario=None):
+    """Guarda o resumo e as ocorrências da importação junto do inventário."""
+    from ..models import ImportacaoPlanilha
+    inv = Inventario.objects.get(posto__nome=res.posto, nome=Inventario.nome_padrao(res.inventario))
+    return ImportacaoPlanilha.objects.update_or_create(inventario=inv, defaults=dict(
+        arquivo=str(arquivo)[:255], usuario=usuario, linhas_lidas=res.linhas_lidas,
+        bens_importados=res.bens_importados, vagos_importados=res.vagos_importados,
+        contas_criadas=res.contas_criadas,
+        ocorrencias=[{"categoria": o.categoria, "numero": None if o.numero is None else str(o.numero),
+                      "descricao": o.descricao, "detalhe": o.detalhe, "importado": o.importado}
+                     for o in res.ocorrencias]))[0]

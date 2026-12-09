@@ -1,6 +1,8 @@
 {% extends "inventario/base.html" %}{% load patrimonio %}{% block titulo %}Postos e inventários{% endblock %}
 {% block conteudo %}
 <h1>Postos e inventários</h1>
+{% if user|cpat %}<div class="acoes"><a class="btn sec" href="{% url 'importar_planilha' %}">Importar planilha</a></div>
+{% if provisorios %}<p class="aviso">Inventários provisórios aguardando liberação: {% for i in provisorios %}<a href="{% url 'inventario' i.pk %}">{{ i }}</a>{% if not forloop.last %}, {% endif %}{% endfor %}.</p>{% endif %}{% endif %}
 {% inventarios_anuais user as anuais %}{% for inv_a in anuais %}<p class="aviso">Você é inventariante de unidade(s) do inventário <b>{{ inv_a }}</b>. <a href="{% url 'campanhas' inv_a.pk %}">Ir para o inventário físico anual</a></p>{% endfor %}
 {% if user|sem_perfil %}<p class="aviso">Seu usuário ainda não tem perfil de acesso: você pode consultar todos os inventários, mas não alterá-los. <a href="{% url 'solicitar_acesso' %}">Solicitar perfil de acesso</a></p>{% endif %}
 {% if postos_sem_chancelaria %}<p class="aviso">Postos sem inventário "Chancelaria": {% for p in postos_sem_chancelaria %}<a href="{% url 'posto' p.pk %}">{{ p }}</a>{% if not forloop.last %}, {% endif %}{% endfor %}.</p>{% endif %}

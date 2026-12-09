@@ -1378,3 +1378,108 @@ class ConjuntoTests(Base):
         d = "Estante (rack) de ferro com 3 prateleiras para baterias, peso: 30 kg/cada, cor: marrom."
         self.assertIsNone(s.sugestao_baixa_parcial(d)["total"])
         self.assertIsNone(s.sugestao_baixa_parcial("ARMÁRIO DE METAL COM 2 PORTAS E 4 PRATELEIRAS")["total"])
+
+
+class ImportacaoWebTests(Base):
+    """Importação de planilha pela CPAT: simulação, confirmação e inventário provisório."""
+
+    def setUp(self):
+        super().setUp()
+        from django.contrib.auth.models import User
+        from .models import PerfilUsuario
+        self.cpat = User.objects.create_user("cp", password="x")
+        PerfilUsuario.objects.create(usuario=self.cpat, tipo="cpat")
+        self.op = User.objects.create_user("op", password="x")
+        PerfilUsuario.objects.create(usuario=self.op, tipo="operador").postos.set([self.londres.posto])
+        self.client.force_login(self.cpat)
+
+    def planilha(self):
+        import io, openpyxl
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        wb = openpyxl.Workbook()
+        ws = wb.active
+        ws.title = "Inventário"
+        ws["E6"] = "GBP"
+        cab = ["Número", "Conta SIAFI", "Descrição", "Estado", "Valor inicial", "Data de aquisição",
+               "Data de incorporação", "Expediente de incorporação", "Data de baixa", "Expediente de baixa",
+               "Observações", "Localização", "Responsável"]
+        for col, nome in enumerate(cab, 1):
+            ws.cell(row=8, column=col, value=nome)
+        linhas = [[1, 123110303, "MESA", "BOM", 100, None, date(2020, 1, 5), "MM 1"],
+                  [2, None, "VAGO"],
+                  [3, 123110999, "CADEIRA", "REGULAR", 50, None, date(2021, 3, 1), "MM 2"]]
+        for i, l in enumerate(linhas, 9):
+            for col, val in enumerate(l, 1):
+                ws.cell(row=i, column=col, value=val)
+        conf = wb.create_sheet("Configurações")
+        conf.append(["grupo", "", "", "", "", "conta", "descrição"])
+        conf.append([42, "", "", "", "", 123110303, "MOBILIARIO EM GERAL"])
+        conf.append([99, "", "", "", "", 123110999, "CONTA NOVA"])
+        buf = io.BytesIO()
+        wb.save(buf)
+        return SimpleUploadedFile("Atenas.xlsx", buf.getvalue())
+
+    def enviar(self, **extra):
+        from django.urls import reverse
+        dados = {"arquivo": self.planilha(), "novo_posto": "E Atenas", "cidade": "Atenas", "pais": "Grécia",
+                 "continente": "Europa", "siafizado": "nao", "inventario": "Chancelaria", "moeda": ""}
+        dados.update(extra)
+        return self.client.post(reverse("importar_planilha"), dados)
+
+    def test_simulacao_nao_grava_e_confirmacao_cria_inventario_provisorio(self):
+        from django.urls import reverse
+        from .models import ImportacaoPlanilha
+        r = self.enviar()
+        self.assertContains(r, "Simulação: nada foi gravado")
+        self.assertContains(r, "Conta nova, com parâmetros de depreciação padrão")
+        self.assertFalse(Posto.objects.filter(nome="E Atenas").exists())
+        self.assertFalse(Conta.objects.filter(codigo="123110999").exists())
+        token = self.client.session["importacao_pendente"]["token"]
+        r = self.client.post(reverse("importar_planilha"), {"acao": "confirmar", "token": token})
+        inv = Inventario.objects.get(posto__nome="E Atenas", nome="Chancelaria")
+        self.assertRedirects(r, reverse("inventario", args=[inv.pk]))
+        self.assertTrue(inv.provisorio)
+        self.assertEqual(inv.posto.siafizado, False)
+        self.assertEqual(inv.numeros.count(), 3)
+        imp = ImportacaoPlanilha.objects.get(inventario=inv)
+        self.assertEqual((imp.bens_importados, imp.vagos_importados, imp.contas_criadas), (2, 1, 1))
+        self.assertContains(self.client.get(reverse("relatorio_importacao", args=[inv.pk])), "CONTA NOVA")
+
+    def test_so_cpat_importa(self):
+        from django.urls import reverse
+        self.client.force_login(self.op)
+        self.assertEqual(self.client.get(reverse("importar_planilha")).status_code, 403)
+
+    def test_provisorio_bloqueia_operacoes_e_pode_ser_apagado(self):
+        from django.urls import reverse
+        self.enviar(novo_posto="", posto=self.londres.posto.pk, inventario="Residência")
+        token = self.client.session["importacao_pendente"]["token"]
+        self.client.post(reverse("importar_planilha"), {"acao": "confirmar", "token": token})
+        inv = Inventario.objects.get(posto=self.londres.posto, nome="Residência")
+        self.assertTrue(inv.provisorio)
+        for u in (self.cpat, self.op):
+            self.client.force_login(u)
+            self.assertEqual(self.client.get(reverse("incorporar", args=[inv.pk])).status_code, 403)
+        v = Vinculo.objects.get(numero__inventario=inv, numero__numero=1)
+        with self.assertRaises(ValidationError):
+            s.transferir(vinculo_origem=v, inventario_destino=self.londres, data=date(2024, 1, 1),
+                         expediente="MM 3", valor_inicial=Decimal("1"))
+        self.client.force_login(self.cpat)
+        self.client.post(reverse("apagar_inventario", args=[inv.pk]))
+        self.assertFalse(Inventario.objects.filter(pk=inv.pk).exists())
+        from .models import Bem
+        self.assertFalse(Bem.objects.filter(vinculos__isnull=True).exists())
+        self.assertTrue(Conta.objects.filter(codigo="123110999").exists())
+
+    def test_liberado_admite_operacoes_e_nao_pode_ser_apagado(self):
+        from django.urls import reverse
+        self.enviar()
+        token = self.client.session["importacao_pendente"]["token"]
+        self.client.post(reverse("importar_planilha"), {"acao": "confirmar", "token": token})
+        inv = Inventario.objects.get(posto__nome="E Atenas")
+        self.client.post(reverse("liberar_inventario", args=[inv.pk]))
+        inv.refresh_from_db()
+        self.assertFalse(inv.provisorio)
+        self.assertEqual(self.client.get(reverse("incorporar", args=[inv.pk])).status_code, 200)
+        with self.assertRaises(ValidationError):
+            s.apagar_inventario_provisorio(inv)

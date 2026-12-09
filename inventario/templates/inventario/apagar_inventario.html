@@ -1,0 +1,9 @@
+{% extends "inventario/base.html" %}{% block titulo %}Apagar inventário{% endblock %}
+{% block conteudo %}
+{% include "inventario/_trilha.html" with extra="Apagar" %}
+<h1>Apagar inventário provisório <span class="mudo">· {{ inv }}</span></h1>
+<form method="post" class="cartao">{% csrf_token %}
+<p>Serão apagados o inventário, {{ bens }} bens e {{ vagos }} números vagos registrados pela importação. O posto e as contas permanecem. O histórico registra a exclusão.</p>
+<div class="acoes"><button class="btn perigo">Apagar inventário</button><a class="btn sec" href="{% url 'inventario' inv.pk %}">Cancelar</a></div>
+</form>
+{% endblock %}

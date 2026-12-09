@@ -89,6 +89,10 @@ Regras definidas pela CPAT durante o desenvolvimento do protótipo. "Manual" des
 - Números repetidos: importa-se apenas a primeira ocorrência.
 - Inconsistências não impeditivas (baixa sem expediente, datas incoerentes) são importadas como estão e constam do relatório. Estado fora da lista é importado em branco.
 - Correções de texto: remoção de "_x000D_" (quebra de linha gravada como texto) e restauração de acentos substituídos por letras gregas em planilhas salvas em sistema configurado em grego.
+- Importação pelo sistema: exclusiva da CPAT, um inventário por planilha. O sistema simula a importação, sem gravar, e apresenta o resumo e as ocorrências; a gravação depende de confirmação. A planilha enviada não é guardada; o resumo e as ocorrências ficam registrados junto do inventário.
+- Inventário importado fica provisório: nenhuma operação é admitida, inclusive pela CPAT. Enquanto provisório, a CPAT pode apagá-lo, com todos os registros da importação, para nova importação. A CPAT o libera manualmente; liberado, não pode mais ser apagado.
+- Conta inexistente na tabela, lida da aba "Configurações", é criada com os parâmetros de depreciação padrão (10%, 120 meses) e consta das ocorrências, para conferência.
+- Não se importa planilha em inventário que já tenha números registrados.
 
 ## Pendências
 

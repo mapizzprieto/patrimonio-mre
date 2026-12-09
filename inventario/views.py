@@ -44,14 +44,14 @@ def _erros(form, exc):
 def _inventario(request, pk, operar=True):
     inv = get_object_or_404(Inventario.objects.select_related("posto"), pk=pk)
     if operar:
-        exigir_operacao(request.user, inv.posto)
+        exigir_operacao(request.user, inv)
     return inv
 
 
 def _vinculo(request, pk, operar=True):
     v = get_object_or_404(Vinculo.objects.select_related("numero__inventario__posto", "bem__conta"), pk=pk)
     if operar:
-        exigir_operacao(request.user, v.numero.inventario.posto)
+        exigir_operacao(request.user, v.numero.inventario)
     return v
 
 
@@ -191,6 +191,7 @@ def inicio(request):
         "sere": sere[0] if sere else None, "continentes": continentes,
         "meus_postos": [r for r in linhas if r["posto"].pk in meus],
         "postos_sem_chancelaria": [p for p in Posto.objects.all() if p.falta_chancelaria] if eh_cpat(request.user) else [],
+        "provisorios": Inventario.objects.filter(provisorio=True).select_related("posto") if eh_cpat(request.user) else [],
         "termo": termo, "resultados": resultados})
 
 
@@ -209,7 +210,7 @@ def inventario(request, pk):
         "proximo": inv.proximo_numero(),
         "vagos": inv.numeros.filter(bem__isnull=True).order_by("numero"),
         "unidades": inv.unidades.order_by("sigla") if inv.usa_unidades else None,
-        "pode_operar": pode_operar(request.user, inv.posto),
+        "pode_operar": pode_operar(request.user, inv),
     })
 
 
@@ -250,7 +251,7 @@ def ficha(request, pk):
     return render(request, "inventario/ficha.html", {
         "v": v, "inv": v.numero.inventario, "trajetoria": trajetoria, "alteracoes": alteracoes,
         "situacao": v.situacao(), "valor": moeda(v.valor_inicial, v.numero.inventario.moeda),
-        "pode_operar": pode_operar(request.user, v.numero.inventario.posto),
+        "pode_operar": pode_operar(request.user, v.numero.inventario),
         "pode_baixar": v.data_baixa is None,
         "pode_baixa_parcial": v.data_baixa is None and v.bem.conjunto is True,
         "rotulo_envio": rotulo_envio(v.numero.inventario),
@@ -588,9 +589,9 @@ def locais(request, pk):
     from . import locais as lc
     from .models import Local
     inv = _inventario(request, pk, operar=False)
-    operar = pode_operar(request.user, inv.posto)
+    operar = pode_operar(request.user, inv)
     if request.method == "POST":
-        exigir_operacao(request.user, inv.posto)
+        exigir_operacao(request.user, inv)
         acao, P = request.POST.get("acao"), request.POST
         try:
             if acao == "novo_local":
@@ -683,9 +684,9 @@ def falha_csrf(request, reason=""):
 def problemas(request, pk):
     from . import problemas as pb
     inv = _inventario(request, pk, operar=False)
-    operar = pode_operar(request.user, inv.posto)
+    operar = pode_operar(request.user, inv)
     if request.method == "POST" and request.POST.get("acao") == "registrar_vagos":
-        exigir_operacao(request.user, inv.posto)
+        exigir_operacao(request.user, inv)
         try:
             ini, fim = int(request.POST["inicio"]), int(request.POST["fim"])
             obs = request.POST.get("observacao", "").strip() or "Registrado a partir da aba Problemas (buraco na numeração)."
@@ -705,7 +706,7 @@ def problemas(request, pk):
             messages.success(request, f"{len(novos)} número(s) registrado(s) como vago(s).")
         return redirect("problemas", inv.pk)
     if request.method == "POST" and request.POST.get("acao") in ("conjunto_sim", "conjunto_nao"):
-        exigir_operacao(request.user, inv.posto)
+        exigir_operacao(request.user, inv)
         ids = [i for i in request.POST.getlist("vinculo") if i.isdigit()]
         bens = [v.bem for v in pb.candidatos_conjunto(inv).filter(pk__in=ids).select_related("bem")]
         sim = request.POST["acao"] == "conjunto_sim"
@@ -751,7 +752,7 @@ def enviar_para_posto(request, pk):
 
 
 def _pode_mexer_no_transito(user, t):
-    return pode_operar(user, t.vinculo.numero.inventario.posto) or pode_operar(user, t.posto_destino)
+    return pode_operar(user, t.vinculo.numero.inventario) or pode_operar(user, t.posto_destino)
 
 
 @login_required

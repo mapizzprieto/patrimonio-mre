@@ -120,6 +120,9 @@ class Inventario(models.Model):
         "bens de terceiros", default=False, editable=False,
         help_text="Bens que estão no posto mas não pertencem à União. Não entram na contabilidade nem no SIAFI. "
                   'Marcado automaticamente quando o inventário se chama "Bens de terceiros".')
+    provisorio = models.BooleanField(
+        "provisório", default=False, editable=False,
+        help_text="Importado pela CPAT e ainda não liberado. Não admite operações; pode ser apagado pela CPAT.")
     history = HistoricalRecords()
 
     class Meta:
@@ -815,3 +818,25 @@ class Transito(models.Model):
 
     def __str__(self):
         return f"{self.vinculo} → {self.posto_destino} ({self.get_situacao_display()})"
+
+
+class ImportacaoPlanilha(models.Model):
+    """Registro da importação de uma planilha de patrimônio (modelo CPAT) e das ocorrências encontradas."""
+
+    inventario = models.OneToOneField(Inventario, on_delete=models.CASCADE, related_name="importacao")
+    arquivo = models.CharField(max_length=255)
+    data = models.DateTimeField(auto_now_add=True)
+    usuario = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+                                related_name="+")
+    linhas_lidas = models.PositiveIntegerField(default=0)
+    bens_importados = models.PositiveIntegerField(default=0)
+    vagos_importados = models.PositiveIntegerField(default=0)
+    contas_criadas = models.PositiveIntegerField(default=0)
+    ocorrencias = models.JSONField(default=list, help_text="Lista de {categoria, numero, descricao, detalhe, importado}.")
+
+    class Meta:
+        verbose_name = "importação de planilha"
+        verbose_name_plural = "importações de planilha"
+
+    def __str__(self):
+        return f"{self.inventario} – {self.arquivo}"

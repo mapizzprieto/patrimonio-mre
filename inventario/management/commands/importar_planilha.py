@@ -3,7 +3,7 @@ from pathlib import Path
 
 from django.core.management.base import BaseCommand, CommandError
 
-from inventario.importacao.planilha import ErroImportacao, importar, relatorio_markdown
+from inventario.importacao.planilha import ErroImportacao, importar, registrar, relatorio_markdown
 
 
 class Command(BaseCommand):
@@ -20,14 +20,17 @@ class Command(BaseCommand):
         parser.add_argument("--continente", help='Ex.: "América Central e Caribe" (preenchido se estiver vazio)')
         parser.add_argument("--sem-chancelaria", action="store_true",
                             help="Posto que não exige inventário Chancelaria (SERE)")
+        parser.add_argument("--provisorio", action="store_true",
+                            help="Cria o inventário como provisório (bloqueado até a liberação pela CPAT)")
 
     def handle(self, *args, **o):
         try:
             res = importar(o["arquivo"], o["posto"], o["inventario"], o.get("moeda"),
-                           exige_chancelaria=not o["sem_chancelaria"])
+                           exige_chancelaria=not o["sem_chancelaria"], provisorio=o["provisorio"])
         except ErroImportacao as e:
             raise CommandError(str(e))
         from inventario.models import Posto
+        registrar(res, Path(o["arquivo"]).name)
         posto = Posto.objects.get(nome=res.posto)
         mudou = False
         for campo in ("cidade", "pais", "continente"):

@@ -17,7 +17,7 @@ from .models import Inventario, Leitura, Local, SemEtiqueta, Verificacao, Vincul
 def _verif(request, pk, operar=True):
     v = get_object_or_404(Verificacao.objects.select_related("inventario__posto"), pk=pk)
     if operar:
-        exigir_operacao(request.user, v.inventario.posto)
+        exigir_operacao(request.user, v.inventario)
     return v
 
 
@@ -31,7 +31,7 @@ def _msg_erro(e):
 def verificacoes(request, pk):
     inv = get_object_or_404(Inventario.objects.select_related("posto"), pk=pk)
     if request.method == "POST":
-        exigir_operacao(request.user, inv.posto)
+        exigir_operacao(request.user, inv)
         try:
             tipo = Verificacao.Tipo.PARCIAL if request.POST.get("tipo") == "parcial" else Verificacao.Tipo.COMPLETO
             v = vf.abrir(inventario=inv, usuario=request.user, observacoes=request.POST.get("observacoes", ""), tipo=tipo)
@@ -44,7 +44,7 @@ def verificacoes(request, pk):
         "inv": inv, "verificacoes": inv.verificacoes.select_related("aberta_por", "encerrada_por"),
         "aberta": inv.verificacoes.filter(situacao=Verificacao.Situacao.ANDAMENTO, tipo=Verificacao.Tipo.COMPLETO).first(),
         "parciais_abertas": inv.verificacoes.filter(situacao=Verificacao.Situacao.ANDAMENTO, tipo=Verificacao.Tipo.PARCIAL),
-        "pode_operar": pode_operar(request.user, inv.posto)})
+        "pode_operar": pode_operar(request.user, inv)})
 
 
 # ---------------------------------------------------------------- painel e listas
@@ -66,8 +66,8 @@ def verificacao(request, pk):
             s.sugeridos = vf.sugestoes(s, cand) if not s.vinculo_identificado_id else []
     return render(request, "inventario/verificacao.html", {
         "verif": verif, "inv": verif.inventario, "contagens": cont, "n": n, "titulo": cont[n]["titulo"],
-        "itens": itens, "pagina": pagina, "pode_operar": pode_operar(request.user, verif.inventario.posto) and verif.aberta,
-        "pode_aplicar": pode_operar(request.user, verif.inventario.posto) and not verif.aberta
+        "itens": itens, "pagina": pagina, "pode_operar": pode_operar(request.user, verif.inventario) and verif.aberta,
+        "pode_aplicar": pode_operar(request.user, verif.inventario) and not verif.aberta
                         and not verif.resultados_aplicados_em and not verif.parcial,
         "inventarios_posto": verif.inventario.posto.inventarios.exclude(pk=verif.inventario_id),
         "cpat": eh_cpat(request.user),
@@ -201,7 +201,7 @@ def api_leitura(request, pk):
 @require_POST
 def api_acao(request, pk):
     leitura = get_object_or_404(Leitura.objects.select_related("verificacao__inventario__posto"), pk=pk)
-    exigir_operacao(request.user, leitura.verificacao.inventario.posto)
+    exigir_operacao(request.user, leitura.verificacao.inventario)
     acao = request.POST.get("acao")
     try:
         if acao == "nao_confere":

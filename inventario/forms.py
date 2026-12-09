@@ -143,7 +143,7 @@ class TransferenciaForm(_Comuns):
     def __init__(self, *args, inventario, **kw):
         super().__init__(*args, inventario=inventario, **kw)
         self.destino = inventario
-        self.fields["inventario_origem"].queryset = Inventario.objects.exclude(pk=inventario.pk).select_related("posto")
+        self.fields["inventario_origem"].queryset = Inventario.objects.exclude(pk=inventario.pk).exclude(provisorio=True).select_related("posto")
         self.fields["data"].label = "Data de chegada / incorporação"
         self.fields["expediente"].help_text = "O mesmo expediente vale como baixa na origem."
         self.fields["valor_inicial"].help_text = f"Em {inventario.moeda}, já convertido."
@@ -324,6 +324,47 @@ class ReceberTransitoForm(forms.Form):
 
     def __init__(self, *args, transito, **kw):
         super().__init__(*args, **kw)
-        self.fields["inventario"].queryset = transito.posto_destino.inventarios.filter(terceiros=False)
+        self.fields["inventario"].queryset = transito.posto_destino.inventarios.filter(terceiros=False, provisorio=False)
         self.fields["inventario"].label_from_instance = lambda i: f"{i.nome} ({i.moeda})"
         self.fields["expediente"].initial = transito.expediente
+
+
+class ImportarPlanilhaForm(forms.Form):
+    arquivo = forms.FileField(label="Planilha (.xlsx, modelo CPAT)",
+                              widget=forms.ClearableFileInput(attrs={"accept": ".xlsx"}))
+    posto = forms.ModelChoiceField(Posto.objects.order_by("nome"), required=False, label="Posto",
+                                   empty_label="— posto novo —")
+    novo_posto = forms.CharField(label="Nome do posto novo", required=False, max_length=120,
+                                 help_text='Ex.: "CG Londres", "E Atenas".')
+    cidade = forms.CharField(required=False, max_length=120)
+    pais = forms.CharField(label="País", required=False, max_length=120)
+    continente = forms.ChoiceField(required=False, choices=[("", "—")] + list(Posto.Continente.choices))
+    siafizado = forms.ChoiceField(required=False, label="Siafizado",
+                                  choices=[("", "Não informado"), ("sim", "Sim"), ("nao", "Não")])
+    inventario = forms.CharField(label="Inventário", max_length=120,
+                                 help_text='"Chancelaria", "Residência", "Bens de terceiros" ou outro nome.',
+                                 widget=forms.TextInput(attrs={"list": "nomes-inventario"}))
+    moeda = forms.CharField(required=False, max_length=3,
+                            help_text="Código ISO de 3 letras. Em branco: a da célula E6 da planilha.")
+
+    def clean_arquivo(self):
+        a = self.cleaned_data["arquivo"]
+        if not a.name.lower().endswith(".xlsx"):
+            raise ValidationError("Envie um arquivo .xlsx.")
+        return a
+
+    def clean_moeda(self):
+        m = self.cleaned_data["moeda"].strip().upper()
+        if m and (len(m) != 3 or not m.isalpha()):
+            raise ValidationError("Use o código ISO de 3 letras (ex.: GBP).")
+        return m
+
+    def clean(self):
+        c = super().clean()
+        novo = (c.get("novo_posto") or "").strip()
+        if bool(c.get("posto")) == bool(novo):
+            raise ValidationError("Escolha um posto existente ou informe o nome de um posto novo.")
+        if novo and Posto.objects.filter(nome__iexact=novo).exists():
+            self.add_error("novo_posto", "Já existe posto com esse nome; escolha-o na lista.")
+        c["novo_posto"] = novo
+        return c

@@ -1,0 +1,43 @@
+{% extends "inventario/base.html" %}{% block titulo %}Importar planilha{% endblock %}
+{% block conteudo %}
+{% include "inventario/_trilha.html" with extra="Importar planilha" %}
+<h1>Importar planilha</h1>
+{% if simulacao %}
+<p class="aviso">Simulação: nada foi gravado. Confira o resultado e confirme.</p>
+<div class="cartao"><dl class="dados">
+  <dt>Arquivo</dt><dd>{{ dados.arquivo }}</dd>
+  <dt>Posto</dt><dd>{{ posto_nome }}{% if not dados.posto_id %} <span class="mudo">(posto novo)</span>{% endif %}</dd>
+  <dt>Inventário</dt><dd>{{ simulacao.inventario }} <span class="mudo">(será criado como provisório)</span></dd>
+  <dt>Moeda</dt><dd>{{ simulacao.moeda }}</dd>
+  <dt>Linhas lidas</dt><dd>{{ simulacao.linhas_lidas }}</dd>
+  <dt>Bens</dt><dd>{{ simulacao.bens_importados }}</dd>
+  <dt>Números vagos</dt><dd>{{ simulacao.vagos_importados }}</dd>
+  <dt>Contas criadas</dt><dd>{{ simulacao.contas_criadas }}</dd>
+</dl></div>
+<h2>Ocorrências</h2>
+{% include "inventario/_importacao_ocorrencias.html" %}
+<form method="post" class="acoes">{% csrf_token %}<input type="hidden" name="token" value="{{ token }}">
+  <button class="btn" name="acao" value="confirmar">Confirmar importação</button>
+  <button class="btn sec" name="acao" value="cancelar">Cancelar</button>
+</form>
+{% else %}
+<p class="mudo">Planilha no modelo da CPAT, um inventário por arquivo. Antes de gravar, o sistema simula a importação e mostra as ocorrências. O inventário importado fica provisório: sem operações até a liberação pela CPAT, e pode ser apagado para nova importação.</p>
+<form method="post" enctype="multipart/form-data" novalidate class="cartao">{% csrf_token %}
+{% if form.non_field_errors %}<ul class="errorlist">{% for e in form.non_field_errors %}<li>{{ e }}</li>{% endfor %}</ul>{% endif %}
+{% for field in form %}{% if field.name == "novo_posto" %}<fieldset class="campo" id="posto-novo"><legend>Posto novo</legend>{% endif %}
+<div class="campo">
+  <label for="{{ field.id_for_label }}"{% if field.field.required %} class="obrig"{% endif %}>{{ field.label }}</label>
+  {{ field }}{% if field.help_text %}<div class="ajuda">{{ field.help_text }}</div>{% endif %}{{ field.errors }}
+</div>{% if field.name == "siafizado" %}</fieldset>{% endif %}{% endfor %}
+<datalist id="nomes-inventario"><option value="Chancelaria"><option value="Residência"><option value="Bens de terceiros"></datalist>
+<div class="acoes"><button class="btn">Simular importação</button><a class="btn sec" href="{% url 'inicio' %}">Cancelar</a></div>
+</form>
+<script>
+(function () {
+  const sel = document.getElementById("id_posto"), novo = document.getElementById("posto-novo");
+  const atualizar = () => { novo.hidden = !!sel.value; };
+  sel.addEventListener("change", atualizar); atualizar();
+})();
+</script>
+{% endif %}
+{% endblock %}

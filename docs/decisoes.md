@@ -56,6 +56,11 @@ Decisões de domínio tomadas pela CPAT; decisões técnicas, pela equipe de des
 ### Data da última movimentação
 - **Decisão:** a "última movimentação" do posto é a data lançada na movimentação (incorporação, baixa), não a data da alteração no sistema.
 
+### Importação de planilhas pelo sistema
+- **Decisão:** importação pela CPAT, com simulação prévia. O inventário importado fica provisório (bloqueado para operações, inclusive da CPAT) até a liberação manual pela CPAT; enquanto provisório, pode ser apagado.
+- **Fundamento:** permitir a correção da planilha e nova importação sem resíduos. O bloqueio impede que operações feitas sobre dados ainda não conferidos se percam com a exclusão.
+- **Descartado:** liberação automática na primeira operação (um lançamento encerraria o prazo de correção sem conferência); guarda da planilha original.
+
 ### SIAFI
 - **Decisão:** o sistema não acessa o SIAFI. A conciliação é feita pela comparação dos totais por conta.
 

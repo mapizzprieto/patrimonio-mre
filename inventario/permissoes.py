@@ -34,12 +34,21 @@ def postos_que_opera(user):
     return Posto.objects.filter(operadores__usuario=user)
 
 
-def pode_operar(user, posto):
-    return eh_cpat(user) or posto.operadores.filter(usuario=user).exists()
+def pode_operar(user, alvo):
+    """`alvo`: posto ou inventário. Inventário provisório não admite operações, nem da CPAT."""
+    from .models import Inventario
+    if isinstance(alvo, Inventario):
+        if alvo.provisorio:
+            return False
+        alvo = alvo.posto
+    return eh_cpat(user) or alvo.operadores.filter(usuario=user).exists()
 
 
-def exigir_operacao(user, posto):
-    if not pode_operar(user, posto):
+def exigir_operacao(user, alvo):
+    from .models import Inventario
+    if isinstance(alvo, Inventario) and alvo.provisorio:
+        raise PermissionDenied("Inventário provisório: as operações ficam bloqueadas até a liberação pela CPAT.")
+    if not pode_operar(user, alvo):
         raise PermissionDenied("Você pode consultar este posto, mas não alterar seus inventários.")
 
 

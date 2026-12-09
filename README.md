@@ -43,7 +43,7 @@ Todas as tabelas mantêm histórico de alterações (autor, data, valor anterior
 - **SERE** (`unidades.py`, `campanha.py`). Carga patrimonial por unidade, unidade responsável por sala e inventário físico anual: abertura da campanha pela CPAT, conferência e envio pelas unidades, devolução ou processamento pela CPAT.
 - **Contabilidade** (`contabilidade.py`). Saldo de cada conta e da depreciação associada, por mês ou período, com as movimentações que explicam a variação. Relatório por posto siafizado e consolidado "EFNY - Não Siafizados" (USD). Detalhamento por conta, posto, inventário e bem; exportação em planilha. O cálculo reproduz o da planilha de patrimônio.
 - **Acesso** (`permissoes.py`, `pedidos_acesso.py`). Cadastro e solicitação de perfil pelo próprio usuário; aprovação pela CPAT.
-- **Importação** (`importacao/planilha.py`). Leitura de planilha de patrimônio no modelo da CPAT, com relatório de ocorrências.
+- **Importação** (`importacao/planilha.py`, `views_importacao.py`). Leitura de planilha de patrimônio no modelo da CPAT, pela CPAT no sistema ou por comando, com simulação prévia e relatório de ocorrências. O inventário importado fica provisório até a liberação pela CPAT.
 
 ### Perfis
 
@@ -101,7 +101,7 @@ O banco de dados não integra o repositório. Importação de planilha:
 python manage.py importar_planilha arquivo.xlsx --posto "CG Londres" --inventario Chancelaria
 ```
 
-Opções `--cidade`, `--pais` e `--continente` preenchem o cadastro do posto, se vazio. O relatório de ocorrências é gravado em `relatorios/` (.md e .csv).
+Opções `--cidade`, `--pais` e `--continente` preenchem o cadastro do posto, se vazio; `--provisorio` cria o inventário como provisório. O relatório de ocorrências é gravado em `relatorios/` (.md e .csv) e registrado no sistema, junto do inventário.
 
 Demais comandos:
 
