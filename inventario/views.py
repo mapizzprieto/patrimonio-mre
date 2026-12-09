@@ -554,6 +554,9 @@ def reincorporar(request, pk):
 @login_required
 def editar(request, pk):
     v = _vinculo(request, pk)
+    if v.em_transito():
+        messages.error(request, v.MSG_EM_TRANSITO)
+        return redirect("ficha", v.pk)
     form = f.VinculoEditForm(request.POST or None, instance=v, pode_alterar_conta=eh_cpat(request.user))
     # correção feita pela CPAT a partir das listas de uma verificação: volta para a mesma lista
     from .models import Verificacao

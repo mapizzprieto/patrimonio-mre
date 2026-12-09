@@ -25,7 +25,7 @@ Regras definidas pela CPAT durante o desenvolvimento do protótipo. "Manual" des
   - envio: a origem indica o posto de destino, a data e o expediente de referência; o bem permanece ativo na origem, com a anotação "Item em trânsito para {posto} desde {data}, conforme expediente {nº}";
   - chegada: o posto de destino escolhe o inventário, informa a data de chegada e o valor inicial na sua moeda (não há conversão automática) e confirma; o sistema incorpora no destino, baixa na origem e registra as anotações dos itens 10.7.3.3 e 10.7.4.4;
   - origem e destino podem cancelar o trânsito, com retirada da anotação;
-  - bem em trânsito não pode ser baixado: a baixa depende da conclusão da transferência (no destino) ou do cancelamento do trânsito (na origem);
+  - bem em trânsito não pode ser alterado (edição, baixa, baixa parcial, transferência, eliminação de registro). As verificações registram a leitura, sem aplicar correções, e as atualizações em massa o ignoram. Qualquer alteração depende da conclusão da transferência (no destino) ou do cancelamento do trânsito (na origem);
   - sem envio registrado, o destino pode receber diretamente o bem ativo de outro inventário.
 - Em todas as transferências, a data de aquisição é preservada.
 - Reincorporação: novo vínculo no mesmo número e no mesmo bem.
@@ -79,7 +79,8 @@ Regras definidas pela CPAT durante o desenvolvimento do protótipo. "Manual" des
 - Depreciação:
   - termo inicial: data de aquisição (primeira incorporação em inventário do MRE; o valor inicial é o dessa data) ou, na sua falta, data de incorporação;
   - a primeira parcela mensal é acumulada no último dia do primeiro mês completo (incorporação em 07/12/2026 ou 01/01/2027: primeira parcela em 31/01/2027; incorporação em 02/01/2027: em 28/02/2027);
-  - depreciação acumulada = (valor − valor × residual) ÷ vida útil × meses, truncada nas casas decimais da moeda, por bem, limitada à vida útil.
+  - depreciação acumulada = (valor − valor × residual) ÷ vida útil × meses, truncada nas casas decimais da moeda, por bem, limitada à vida útil;
+  - datas de incorporação 01/01/1900 e 01/01/1950: convenção adotada nas planilhas para "data de incorporação desconhecida". São usadas como as demais datas, sem regra especial de depreciação; em consequência, esses bens aparecem integralmente depreciados, salvo nas contas sem depreciação (como a 123110406).
 - Transferência entre inventários do mesmo posto não produz efeito contábil: valor inicial e depreciação acompanham o bem, mantida a data de aquisição.
 - Baixa parcial reduz o valor da conta e a depreciação associada a partir da sua data.
 - Os relatórios apresentam os saldos inicial e final do período e as movimentações que explicam a variação.
@@ -87,7 +88,7 @@ Regras definidas pela CPAT durante o desenvolvimento do protótipo. "Manual" des
 ## Importação das planilhas (`importacao/planilha.py`)
 
 - Linhas com conta "indefinido" ou "rel. carga" não são importadas e constam do relatório de ocorrências.
-- Números repetidos: importa-se apenas a primeira ocorrência.
+- Números repetidos: nenhuma das linhas com o mesmo número é importada; todas constam do relatório de ocorrências, para correção na planilha. Nas planilhas analisadas, as linhas repetidas correspondem a bens diferentes.
 - Inconsistências não impeditivas (baixa sem expediente, datas incoerentes) são importadas como estão e constam do relatório. Estado fora da lista é importado em branco.
 - Datas digitadas como texto com ano de dois dígitos ("25-ago-26"): século XXI, salvo se o resultado for ano futuro, caso em que se adota o século XX ("10-mai-85" → 1985).
 - Correções de texto: remoção de "_x000D_" (quebra de linha gravada como texto) e restauração de acentos substituídos por letras gregas em planilhas salvas em sistema configurado em grego.

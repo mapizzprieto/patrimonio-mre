@@ -141,6 +141,8 @@ def transferir(*, vinculo_origem, inventario_destino, data, expediente, valor_in
         raise ValidationError("O bem não está ativo no inventário de origem.")
     if origem.numero.inventario_id == inventario_destino.pk:
         raise ValidationError("Origem e destino são o mesmo inventário.")
+    if origem.em_transito():
+        raise ValidationError(MSG_EM_TRANSITO)
     if origem.numero.inventario.provisorio or inventario_destino.provisorio:
         raise ValidationError("Inventário provisório não admite transferências até a liberação pela CPAT.")
     if origem.numero.inventario.terceiros != inventario_destino.terceiros:
@@ -181,8 +183,7 @@ def reincorporar(*, vinculo_baixado, data, expediente, observacoes=""):
     ))
 
 
-MSG_EM_TRANSITO = ("O bem está em trânsito para outro posto. A baixa só é possível depois de concluída a "
-                   "transferência (no destino) ou cancelado o trânsito (na origem).")
+MSG_EM_TRANSITO = Vinculo.MSG_EM_TRANSITO
 
 
 def _em_transito(vinculo):
@@ -315,6 +316,8 @@ def baixa_parcial(*, vinculo, data, expediente, pecas, quantidade, total_pecas, 
     if not (expediente or "").strip():
         raise ValidationError("A baixa parcial exige o expediente em que o posto informou a CPAT.")
     v = Vinculo.objects.select_for_update().select_related("numero").get(pk=vinculo.pk)
+    if v.em_transito():
+        raise ValidationError(MSG_EM_TRANSITO)
     if v.data_baixa:
         raise ValidationError("O bem já está baixado.")
     if not v.bem.conjunto:
@@ -355,6 +358,8 @@ def eliminar_registro(*, vinculo, motivo, data):
     if not (motivo or "").strip():
         raise ValidationError("Informe o motivo.")
     v = Vinculo.objects.select_for_update().select_related("numero__inventario", "bem").get(pk=vinculo.pk)
+    if v.em_transito():
+        raise ValidationError(MSG_EM_TRANSITO)
     numero, bem = v.numero, v.bem
     if Vinculo.objects.filter(bem=bem).exclude(pk=v.pk).exists() or numero.vinculos.exclude(pk=v.pk).exists():
         raise ValidationError("O bem tem outros vínculos (transferência ou reincorporação): corrija caso a caso.")
@@ -408,6 +413,7 @@ def enviar_para_posto(*, vinculo, posto_destino, data, expediente, usuario=None)
                                 observacoes_antes=v.observacoes, enviado_por=usuario)
     v.observacoes = "\n".join(filter(None, [v.observacoes.strip(), _anotacao_transito(t)]))
     v._change_reason = f"Em trânsito para {posto_destino}"
+    v._alteracao_do_transito = True
     v.save()
     return t
 
@@ -422,6 +428,7 @@ def cancelar_transito(*, transito, usuario=None, motivo=""):
     v = t.vinculo
     v.observacoes = _sem_anotacao(v.observacoes, _anotacao_transito(t))
     v._change_reason = f"Trânsito para {t.posto_destino} cancelado"
+    v._alteracao_do_transito = True
     v.save()
     t.situacao, t.concluido_em, t.concluido_por = Transito.Situacao.CANCELADO, timezone.now(), usuario
     t.motivo_cancelamento = (motivo or "").strip()
@@ -451,6 +458,9 @@ def receber(*, vinculo_origem, inventario_destino, data, expediente, valor_inici
     obs_destino = (f"Bem transferido {'da' if mesmo_posto else 'de'} {de}, onde estava incorporado com o número de "
                    f"patrimônio {origem.numero.numero}, conforme expediente {expediente}.")
     campos["observacoes"] = "\n".join(filter(None, [obs_destino, (campos.get("observacoes") or "").strip()]))
+    if t:  # a chegada encerra o trânsito antes da baixa na origem
+        t.situacao, t.concluido_em, t.concluido_por = Transito.Situacao.RECEBIDO, timezone.now(), usuario
+        t.save()
     novo = transferir(vinculo_origem=origem, inventario_destino=inventario_destino, data=data,
                       expediente=expediente, valor_inicial=valor_inicial, **campos)
     origem.refresh_from_db()
@@ -462,8 +472,7 @@ def receber(*, vinculo_origem, inventario_destino, data, expediente, valor_inici
     origem._change_reason = "Transferência concluída"
     origem.save()
     if t:
-        t.situacao, t.concluido_em, t.concluido_por, t.vinculo_destino = (
-            Transito.Situacao.RECEBIDO, timezone.now(), usuario, novo)
+        t.vinculo_destino = novo
         t.save()
     return novo
 

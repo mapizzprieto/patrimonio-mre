@@ -178,7 +178,8 @@ def mapas(inventario):
 
 def _alvos(inventario):
     idx = {k: m for k, m in mapas(inventario).items() if m.local_id}
-    for v in Vinculo.objects.filter(numero__inventario=inventario, local__isnull=True).exclude(localizacao=""):
+    for v in (Vinculo.objects.filter(numero__inventario=inventario, local__isnull=True).exclude(localizacao="")
+              .exclude(transitos__situacao="em_transito")):
         m = idx.get(_chave(v.localizacao))
         if m:
             yield v, m

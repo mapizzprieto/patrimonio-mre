@@ -1337,6 +1337,20 @@ class TransitoTests(Base):
         self.v.refresh_from_db()
         self.assertEqual(self.v.data_baixa, date(2024, 3, 7))
 
+    def test_bem_em_transito_nao_pode_ser_alterado(self):
+        s.enviar_para_posto(vinculo=self.v, posto_destino=self.londres.posto, data=date(2024, 3, 1),
+                            expediente="MM 10")
+        v = Vinculo.objects.get(pk=self.v.pk)
+        v.estado = "pessimo"
+        with self.assertRaises(ValidationError):
+            v.save()
+        residencia = Inventario.objects.create(posto=self.seul.posto, nome="Residência", moeda="USD")
+        with self.assertRaises(ValidationError):  # transferência dentro do posto
+            s.transferir(vinculo_origem=v, inventario_destino=residencia, data=date(2024, 3, 5),
+                         expediente="MM 13", valor_inicial=Decimal("1"))
+        with self.assertRaises(ValidationError):
+            s.eliminar_registro(vinculo=v, motivo="equívoco", data=date(2024, 3, 5))
+
     def test_cancelamento_restaura_observacoes_e_bloqueios(self):
         t = s.enviar_para_posto(vinculo=self.v, posto_destino=self.londres.posto, data=date(2024, 3, 1),
                                 expediente="MM 10")
@@ -1408,7 +1422,7 @@ class ImportacaoWebTests(Base):
         PerfilUsuario.objects.create(usuario=self.op, tipo="operador").postos.set([self.londres.posto])
         self.client.force_login(self.cpat)
 
-    def planilha(self):
+    def planilha(self, extras=()):
         import io, openpyxl
         from django.core.files.uploadedfile import SimpleUploadedFile
         wb = openpyxl.Workbook()
@@ -1422,7 +1436,7 @@ class ImportacaoWebTests(Base):
             ws.cell(row=8, column=col, value=nome)
         linhas = [[1, 123110303, "MESA", "BOM", 100, None, date(2020, 1, 5), "MM 1"],
                   [2, None, "VAGO"],
-                  [3, 123110999, "CADEIRA", "REGULAR", 50, None, date(2021, 3, 1), "MM 2"]]
+                  [3, 123110999, "CADEIRA", "REGULAR", 50, None, date(2021, 3, 1), "MM 2"], *extras]
         for i, l in enumerate(linhas, 9):
             for col, val in enumerate(l, 1):
                 ws.cell(row=i, column=col, value=val)
@@ -1459,6 +1473,18 @@ class ImportacaoWebTests(Base):
         imp = ImportacaoPlanilha.objects.get(inventario=inv)
         self.assertEqual((imp.bens_importados, imp.vagos_importados, imp.contas_criadas), (2, 1, 1))
         self.assertContains(self.client.get(reverse("relatorio_importacao", args=[inv.pk])), "CONTA NOVA")
+
+    def test_numero_repetido_nenhuma_linha_importada(self):
+        import tempfile
+        from .importacao.planilha import importar
+        arq = self.planilha(extras=[[3, 123110303, "ARMÁRIO", "BOM", 70, None, date(2021, 3, 1), "MM 2"]])
+        with tempfile.NamedTemporaryFile(suffix=".xlsx") as tmp:
+            tmp.write(arq.read())
+            tmp.flush()
+            res = importar(tmp.name, "E Atenas", "Chancelaria")
+        inv = Inventario.objects.get(posto__nome="E Atenas")
+        self.assertFalse(inv.numeros.filter(numero=3).exists())
+        self.assertEqual(len([o for o in res.ocorrencias if o.categoria.startswith("Número repetido")]), 2)
 
     def test_so_cpat_importa(self):
         from django.urls import reverse

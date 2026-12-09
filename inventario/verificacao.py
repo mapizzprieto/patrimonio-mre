@@ -80,6 +80,8 @@ def _aplicar_parcial(leitura, *, local, estado, responsavel):
     if leitura.vinculo_id is None or leitura.resultado != R.ATIVO or leitura.duplicata_de_id:
         return
     v = Vinculo.objects.select_for_update().select_related("numero__inventario").get(pk=leitura.vinculo_id)
+    if v.em_transito():  # bem em trânsito não se altera: a leitura fica registrada, sem correção
+        return
     alt = dict(leitura.alteracoes or {})
     novos = {"local_id": local.pk if local else None, "estado": estado, "responsavel": (responsavel or "").strip()}
     rotulo = {"local_id": lambda x: str(Local.objects.get(pk=x)) if x else "—", "estado": lambda x: dict(Vinculo.Estado.choices).get(x, "—"),
@@ -121,6 +123,8 @@ def _reverter_parcial(leitura):
     if not leitura.alteracoes or leitura.vinculo_id is None:
         return
     v = Vinculo.objects.select_for_update().get(pk=leitura.vinculo_id)
+    if v.em_transito():
+        return
     for campo, a in leitura.alteracoes.items():
         if getattr(v, campo) == a["depois"]:
             antes = a["antes"]
@@ -188,6 +192,8 @@ def registrar_observacoes(leitura, texto):
     if not leitura.verificacao.parcial:
         return
     v = Vinculo.objects.select_for_update().get(pk=leitura.vinculo_id)
+    if v.em_transito():
+        raise ValidationError(Vinculo.MSG_EM_TRANSITO)
     alt = dict(leitura.alteracoes or {})
     antes = alt["observacoes"]["antes"] if "observacoes" in alt else v.observacoes
     if texto == antes:
@@ -439,6 +445,8 @@ def aplicar_resultados(verif, usuario):
     alterados = 0
     for l in listas(verif)[1]:
         v = Vinculo.objects.select_for_update().get(pk=l.vinculo_id)
+        if v.em_transito():  # alterações de bem em trânsito não são aplicadas
+            continue
         mudou = False
         if v.local_id != l.local_id:
             v.local_id, mudou = l.local_id, True

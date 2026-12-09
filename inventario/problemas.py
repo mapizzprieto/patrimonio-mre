@@ -74,7 +74,7 @@ TERMOS_CONJUNTO = ["faqueiro", "baixela", "talheres", "servico de", "jogo de", "
 def candidatos_conjunto(inv):
     from functools import reduce
     termos = reduce(lambda a, b: a | b, [Q(descricao__semacento=t) for t in TERMOS_CONJUNTO])
-    return _ativos(inv).filter(bem__conjunto__isnull=True).filter(termos)
+    return _ativos(inv).filter(bem__conjunto__isnull=True).filter(termos).exclude(transitos__situacao="em_transito")
 
 
 def consultas(inv):

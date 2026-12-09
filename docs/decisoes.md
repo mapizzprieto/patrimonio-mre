@@ -40,6 +40,16 @@ Decisões de domínio tomadas pela CPAT; decisões técnicas, pela equipe de des
 - **Decisão:** duas etapas (envio e chegada). A origem escolhe o posto; o destino escolhe o inventário. O destino informa o valor na sua moeda, sem conversão automática. Origem e destino podem cancelar. O destino pode receber sem envio registrado. Dentro do mesmo posto, a transferência é simultânea.
 - **Fundamento:** o bem permanece sob responsabilidade da origem até a chegada (manual, 10.7). A taxa de câmbio aplicável é definida pelo posto de destino.
 
+### Bem em trânsito
+- **Decisão:** nenhuma alteração é admitida enquanto o trânsito estiver aberto; o trânsito deve ser concluído ou cancelado antes.
+- **Fundamento:** evitar estados incoerentes entre origem e destino (por exemplo, bem baixado na origem com trânsito aberto, que o destino não consegue receber).
+- **Em aberto:** tratamento do bem extraviado durante o trânsito.
+
+### Números repetidos na importação
+- **Decisão:** nenhuma das linhas com o mesmo número é importada.
+- **Fundamento:** nas planilhas analisadas, as linhas repetidas correspondem a bens diferentes; importar a primeira e descartar as demais excluía bens sem indicação na base.
+- **Descartado:** importar a primeira ocorrência (comportamento anterior).
+
 ### Bens de terceiros
 - **Decisão:** inventário de nome padronizado ("Bens de terceiros"), sem conta obrigatória, excluído de todas as somas contábeis. Transferência entre terceiros e patrimônio não é permitida; faz-se por baixa e nova incorporação.
 - **Fundamento:** os bens não pertencem à União e não são registrados no SIAFI.

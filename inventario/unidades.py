@@ -89,8 +89,8 @@ def aplicar_mapeamentos(inventario):
     for m in inventario.mapeamentos_unidade.filter(unidade__isnull=False).order_by("pk"):
         mapas.setdefault(_chave(m.texto), m.unidade_id)
     alvo = []
-    for v in Vinculo.objects.filter(numero__inventario=inventario, data_baixa__isnull=True,
-                                    unidade__isnull=True).exclude(unidade_responsavel=""):
+    for v in (Vinculo.objects.filter(numero__inventario=inventario, data_baixa__isnull=True, unidade__isnull=True)
+              .exclude(unidade_responsavel="").exclude(transitos__situacao="em_transito")):
         u = mapas.get(_chave(v.unidade_responsavel))
         if u:
             v.unidade_id = u

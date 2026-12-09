@@ -8,7 +8,7 @@ Cada linha importada vira um Bem + Numero + Vinculo com forma "não informada". 
 entre inventários aparecem como bens independentes; a ligação entre elas é tarefa posterior.
 """
 import re
-from collections import defaultdict
+from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
@@ -24,9 +24,6 @@ MOEDAS = {"GBP": "GBP", "£": "GBP", "USD": "USD", "US$": "USD", "$": "USD", "EU
 ESTADOS = {"BOM": "bom", "REGULAR": "regular", "RUIM": "pessimo", "PÉSSIMO": "pessimo", "PESSIMO": "pessimo", "PÉSSIMA": "pessimo", "PESSIMA": "pessimo",
            "INSERVÍVEL": "inservivel", "INSERVIVEL": "inservivel"}
 VAGOS = {"VAGO", "NÚMERO VAGO", "NUMERO VAGO"}
-# Convenção das planilhas para "data de incorporação desconhecida" (bem já estava no posto quando o
-# controle começou). Mantida como está e não tratada como ocorrência.
-DATAS_DESCONHECIDAS = {date(1950, 1, 1), date(1900, 1, 1)}
 # Colunas obrigatórias (localizadas pelo nome do cabeçalho, em qualquer posição)
 COLUNAS = ["Número", "Conta SIAFI", "Descrição", "Estado", "Valor inicial", "Data de aquisição",
            "Data de incorporação", "Expediente de incorporação", "Data de baixa", "Expediente de baixa",
@@ -249,6 +246,7 @@ def importar(caminho, posto_nome, inventario_nome, moeda=None, exige_chancelaria
     linhas = ler_linhas(wb)
     res.linhas_lidas = len(linhas)
     vistos = set()
+    repetidos = {n for n, q in Counter(_inteiro(l["Número"]) for l in linhas).items() if n and q > 1}
     a_criar = []  # (linha, dados)
     vagos = []
 
@@ -257,10 +255,11 @@ def importar(caminho, posto_nome, inventario_nome, moeda=None, exige_chancelaria
         if num is None or num <= 0:
             res.add("Número inválido", linha, f"valor '{linha['Número']}'", False)
             continue
-        if num in vistos:
-            res.add("Número repetido", linha, "segunda ocorrência não importada", False)
-            continue
         vistos.add(num)
+        if num in repetidos:  # nenhuma das linhas é importada: a planilha deve ser corrigida
+            res.add("Número repetido (nenhuma das linhas importada)", linha,
+                    f"conta '{_texto(linha['Conta SIAFI'])}'", False)
+            continue
         descricao = _texto(linha["Descrição"])
 
         if descricao.upper() in VAGOS:

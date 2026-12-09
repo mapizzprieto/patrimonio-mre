@@ -370,6 +370,18 @@ class Vinculo(models.Model):
             return "Baixado"
         return "Ativo"
 
+    MSG_EM_TRANSITO = ("O bem está em trânsito para outro posto e não pode ser alterado. Conclua a transferência "
+                       "(no destino) ou cancele o trânsito (na origem).")
+
+    def em_transito(self):
+        return self.pk is not None and self.transitos.filter(situacao="em_transito").exists()
+
+    def save(self, *args, **kwargs):
+        # bem em trânsito não se altera; só as rotinas do próprio trânsito (envio, cancelamento) marcam a exceção
+        if not getattr(self, "_alteracao_do_transito", False) and self.em_transito():
+            raise ValidationError(self.MSG_EM_TRANSITO)
+        super().save(*args, **kwargs)
+
     def clean(self):
         erros = {}
         if self.local_id and self.numero_id and self.local.inventario_id != self.numero.inventario_id:

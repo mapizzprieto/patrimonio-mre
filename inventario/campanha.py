@@ -33,7 +33,8 @@ from django.db import transaction
 from django.db.models import Count, F, Q
 from django.utils import timezone
 
-from .models import (Campanha, Local, Numero, Observacao, RelatorioUnidade, SalaConferida, Unidade, Vinculo)
+from .models import (Campanha, Local, Numero, Observacao, RelatorioUnidade, SalaConferida, Transito, Unidade,
+                     Vinculo)
 from .unidades import carga_sugerida
 
 R = RelatorioUnidade.Situacao
@@ -351,14 +352,23 @@ def processar(rel, *, por, carga_acompanha=True, aplicar_ids=()):
         v._change_reason = f"{MARCA_PROCESSAMENTO}{rel.campanha.ano} – {rel.unidade}"
         v.save()
 
+    em_transito = set(Transito.objects.filter(situacao=Transito.Situacao.EM_TRANSITO).values_list("vinculo_id", flat=True))
+
     for chave in ("atualizar", "confirmados"):
         for o, _ in cat[chave]:
+            if o.vinculo_id in em_transito:
+                desfechos.append((o, "não aplicada: bem em trânsito"))
+                contagem["em_transito"] += 1
+                continue
             aplicar_positiva(o)
             desfechos.append((o, "aplicada"))
             contagem[chave] += 1
     for chave in ("nao_confere", "dois_lugares"):
         for o, _ in cat[chave]:
-            if o.pk in aplicar_ids:
+            if o.pk in aplicar_ids and o.vinculo_id in em_transito:
+                desfechos.append((o, "não aplicada: bem em trânsito"))
+                contagem["em_transito"] += 1
+            elif o.pk in aplicar_ids:
                 aplicar_positiva(o)
                 desfechos.append((o, "aplicada por decisão da CPAT"))
                 contagem[chave + "_aplicadas"] += 1
@@ -366,6 +376,10 @@ def processar(rel, *, por, carga_acompanha=True, aplicar_ids=()):
                 desfechos.append((o, "não aplicada (decisão da CPAT)"))
                 contagem[chave] += 1
     for o, _ in cat["nao_localizar"]:
+        if o.vinculo_id in em_transito:
+            desfechos.append((o, "não aplicada: bem em trânsito"))
+            contagem["em_transito"] += 1
+            continue
         v = Vinculo.objects.select_for_update().get(pk=o.vinculo_id)
         v.nao_localizado_desde, v.nao_localizado_relatorio = o.momento.date(), rel
         v._change_reason = f"{MARCA_PROCESSAMENTO}{rel.campanha.ano} – {rel.unidade} (não localizado)"

@@ -5,15 +5,15 @@
   <a class="voltar" href="{% url 'inventario' inv.pk %}"><svg class="ic"><use href="#i-arrow_back"/></svg> Voltar</a>
   <h1>{{ v.descricao|truncatechars:70 }}<small>Nº {{ v.numero.numero }} · {{ inv }}</small></h1>
   {% if pode_operar %}<span class="acoes-cab">
-    <a class="btn sec" href="{% url 'editar' v.pk %}"><svg class="ic"><use href="#i-edit"/></svg> Editar</a>
+    {% if not transito %}<a class="btn sec" href="{% url 'editar' v.pk %}"><svg class="ic"><use href="#i-edit"/></svg> Editar</a>{% endif %}
     {% if pode_baixar and not transito and not inv.terceiros %}<a class="btn sec" href="{% url 'enviar_para_posto' v.pk %}">{{ rotulo_envio }}</a>{% endif %}
-    {% if pode_baixa_parcial %}<a class="btn sec" href="{% url 'baixa_parcial' v.pk %}">Baixa parcial</a>{% endif %}
+    {% if pode_baixa_parcial and not transito %}<a class="btn sec" href="{% url 'baixa_parcial' v.pk %}">Baixa parcial</a>{% endif %}
     {% if pode_baixar and not transito %}<a class="btn sec perigo-sec" href="{% url 'baixar' v.pk %}">Baixar</a>{% endif %}
     {% if pode_reincorporar %}<a class="btn" href="{% url 'reincorporar' v.pk %}">Reincorporar</a>{% endif %}
-    {% if user|cpat %}<a class="btn sec perigo-sec" href="{% url 'eliminar_registro' v.pk %}" title="Registro feito por equívoco">Eliminar registro</a>{% endif %}
+    {% if user|cpat and not transito %}<a class="btn sec perigo-sec" href="{% url 'eliminar_registro' v.pk %}" title="Registro feito por equívoco">Eliminar registro</a>{% endif %}
   </span>{% endif %}
 </div>
-{% if transito %}<p class="aviso">Em trânsito para <a href="{% url 'posto' transito.posto_destino.pk %}">{{ transito.posto_destino }}</a> desde {{ transito.data_envio|date:"d/m/Y" }} (expediente {{ transito.expediente }}). O bem continua ativo aqui até o destino confirmar a chegada.
+{% if transito %}<p class="aviso">Em trânsito para <a href="{% url 'posto' transito.posto_destino.pk %}">{{ transito.posto_destino }}</a> desde {{ transito.data_envio|date:"d/m/Y" }} (expediente {{ transito.expediente }}). O bem continua ativo aqui até o destino confirmar a chegada e não pode ser alterado enquanto estiver em trânsito.
   <a class="lnk" href="{% url 'cancelar_transito' transito.pk %}">cancelar trânsito</a></p>{% endif %}
 
 <div class="cartao resumo">
